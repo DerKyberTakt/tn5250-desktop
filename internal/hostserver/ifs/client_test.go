@@ -216,3 +216,40 @@ func TestWriteAllTagsNewFilesAndReplaces(t *testing.T) {
 		t.Fatalf("upload ccsid %d", f.CCSIDs["/home/TESTUSER/up.txt"])
 	}
 }
+
+// A real host (datastream level 16 and up) keeps only the first block of an upload whose
+// later blocks carry the offset in the 32-bit fields: the fake server answers 17 the same way.
+func TestUploadSizesAroundTheBlockLimit(t *testing.T) {
+	for _, size := range []int{0, 30015, chunk, chunk + 1, 700 * 1024} {
+		for _, level := range []byte{1, 2} {
+			f := newFakeServer(t, level)
+			c := open(t, f)
+			data := make([]byte, size)
+			_, _ = rand.Read(data)
+			var last int64
+			if err := c.Upload("/home/TESTUSER/up.bin", bytes.NewReader(data), func(n int64) { last = n }); err != nil {
+				t.Fatalf("size %d: %v", size, err)
+			}
+			if last != int64(size) {
+				t.Fatalf("size %d: progress %d", size, last)
+			}
+			if got, ok := f.Files["/home/TESTUSER/up.bin"]; !ok || !bytes.Equal(got, data) {
+				t.Fatalf("size %d: the host holds %d bytes (present=%v)", size, len(got), ok)
+			}
+		}
+	}
+}
+
+func TestRemoveFolderUsesTheDeleteDirectoryRequest(t *testing.T) {
+	f := newFakeServer(t, 1)
+	c := open(t, f)
+	if err := c.Mkdir("/home/TESTUSER/gone"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Remove("/home/TESTUSER/gone", true); err != nil {
+		t.Fatalf("delete folder: %v", err)
+	}
+	if _, err := c.Stat("/home/TESTUSER/gone"); !IsNotFound(err) {
+		t.Fatalf("folder still there: %v", err)
+	}
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.8 - unreleased
+- IFS: an upload larger than 256 KB is no longer cut off. The write request put the file offset in the 32-bit fields as well as the 64-bit ones; a host at datastream level 16 or higher refuses every block after the first, so only the first 256 KB were kept. Smaller files were never affected.
+- IFS: deleting a folder works. The request was sent with the template of a file delete, which the host refuses.
+
 ## 0.3.7 - 2026-11-27
 - Windows: the app, the installer and the MSI are code-signed (Azure Artifact Signing). Windows shows the publisher instead of "unknown publisher". A new certificate builds its reputation with Microsoft over the first downloads, so SmartScreen can still ask once on some PCs.
 - macOS: the app is signed with an Apple Developer ID and notarized by Apple, and the ticket is stapled to the app and to the .dmg. It opens with a double-click; the right-click > Open step is gone.
