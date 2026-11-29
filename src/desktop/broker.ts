@@ -13,6 +13,7 @@ import { buildTitle, resolveSettings, type TerminalSettings } from '../shared/se
 import { signonGate } from '../shared/signonGate';
 import { errorText, goApp, onRelay, relay, type SystemInfo } from './bridge';
 import { Credentials } from './credentials';
+import { cachedDbcsTables, loadDbcsTables } from './dbcsLoader';
 import { GoTransport } from './goTransport';
 import { type ToolState, BROKER_WINDOW, MAIN_WINDOW, TabRegistry, type RegistryEntry, type ToBroker, type ToWindow } from './relay';
 import { Store } from './store';
@@ -221,7 +222,6 @@ class Broker {
       profile = { ...profile, deviceName: expandDevice(deviceTemplate, this.system) };
     }
     const letter = nextLetter();
-    const label = profile.name || profile.host;
     const s: Session = {
       tab,
       window,
@@ -236,26 +236,40 @@ class Broker {
       deviceTemplate,
       controller: undefined as unknown as SessionController,
     };
-    s.controller = new SessionController(
-      profile,
+    s.controller = this.makeController(s);
+    this.tabs.add(s);
+    this.windows.add(window);
+    this.send(window, { type: 'tab:opened', ...this.opened(s) });
+    this.broadcastRegistry();
+  }
+
+  /**
+   * The session controller of a tab. For a double-byte (beta) session it finds the tables of the
+   * host code page through src/extension/dbcsLoader.ts, which `connectSession` has filled first:
+   * the controller asks synchronously, while the page can only read the script files asynchronously.
+   */
+  private makeController(s: Session): SessionController {
+    const label = s.profile.name || s.profile.host;
+    return new SessionController(
+      s.profile,
       {
         screen: (screen, oia) => {
-          this.send(s.window, { type: 'tab:output', tab, msg: { type: 'screen', screen } });
-          this.send(s.window, { type: 'tab:output', tab, msg: { type: 'oia', oia } });
+          this.send(s.window, { type: 'tab:output', tab: s.tab, msg: { type: 'screen', screen } });
+          this.send(s.window, { type: 'tab:output', tab: s.tab, msg: { type: 'oia', oia } });
         },
         status: (status, detail, info) => {
           s.status = status;
           s.detail = detail;
-          this.send(s.window, { type: 'tab:output', tab, msg: { type: 'status', status, detail, info } });
-          this.send(s.window, { type: 'tab:state', tab, status, detail });
-          this.send(s.window, { type: 'tab:log', tab, line: `[${label}] ${status}: ${detail}` });
+          this.send(s.window, { type: 'tab:output', tab: s.tab, msg: { type: 'status', status, detail, info } });
+          this.send(s.window, { type: 'tab:state', tab: s.tab, status, detail });
+          this.send(s.window, { type: 'tab:log', tab: s.tab, line: `[${label}] ${status}: ${detail}` });
           this.broadcastRegistry();
         },
-        alarm: () => this.send(s.window, { type: 'tab:output', tab, msg: { type: 'alarm' } }),
+        alarm: () => this.send(s.window, { type: 'tab:output', tab: s.tab, msg: { type: 'alarm' } }),
         nextDeviceName: () => (/[*=]/.test(s.deviceTemplate) ? expandDevice(s.deviceTemplate, this.system) : undefined),
         signon: () => this.liveSettings(s.profile),
         password: async () => (await this.credentials.find(this.liveSettings(s.profile).signonUser, s.profile.host, s.profile.name)) || undefined,
-        log: (message) => this.send(s.window, { type: 'tab:log', tab, line: `[${label}] ${message}` }),
+        log: (message) => this.send(s.window, { type: 'tab:log', tab: s.tab, line: `[${label}] ${message}` }),
         pcCommandPolicy: () => this.liveSettings(s.profile).pcCommands,
         pcCommand: (kind, decision, wait) => this.handlePcCommand(s, kind, decision, wait),
         certificateRejected: (fingerprint, reason) => void this.offerTrust(s, fingerprint, reason),
@@ -264,10 +278,19 @@ class Broker {
       },
       (events) => new GoTransport(events),
     );
-    this.tabs.add(s);
-    this.windows.add(window);
-    this.send(window, { type: 'tab:opened', ...this.opened(s) });
-    this.broadcastRegistry();
+  }
+
+  /** Connects a session; for a double-byte (beta) one the tables of its code page are read first. */
+  private async connectSession(s: Session): Promise<void> {
+    if (s.profile.dbcs && !cachedDbcsTables(s.profile.dbcsCodePage)) {
+      try {
+        await loadDbcsTables(s.profile.dbcsCodePage);
+      } catch (err) {
+        // The controller reports it: it finds no tables and stays disconnected with a message.
+        this.send(s.window, { type: 'tab:log', tab: s.tab, line: `double-byte tables for code page ${s.profile.dbcsCodePage}: ${errorText(err)}` });
+      }
+    }
+    await s.controller.connect();
   }
 
   /** Save & Reload from a settings page: new connection values, reconnect. */
@@ -281,7 +304,7 @@ class Broker {
         // not sit on "Not connected": status events only report changes.
         this.send(s.window, { type: 'tab:output', tab: s.tab, msg: { type: 'status', ...c.connectionState } });
         this.send(s.window, { type: 'tab:state', tab: s.tab, status: s.status, detail: s.detail });
-        if (s.profile.autoConnect !== false) void c.connect();
+        if (s.profile.autoConnect !== false) void this.connectSession(s);
         break;
       case 'action':
         c.press(m.action);
@@ -316,15 +339,21 @@ class Broker {
     const template = profile.deviceName.trim();
     const deviceName = template === s.deviceTemplate ? s.profile.deviceName : template ? expandDevice(template, this.system) : '';
     s.deviceTemplate = template;
-    // The controller shares the profile object: assigning onto it is enough.
+    // The controller shares the profile object: assigning onto it is enough. It keeps the tables
+    // of the double-byte code page it first loaded, so a new language gets a new controller.
+    const newLanguage = s.profile.dbcsCodePage !== profile.dbcsCodePage;
     Object.assign(s.profile, { ...profile, deviceName });
     s.name = s.profile.name;
     s.host = s.profile.host;
     s.port = s.profile.port;
     s.title = buildTitle(s.profile, s.letter);
     s.controller.disconnect();
+    if (newLanguage) {
+      s.controller.dispose();
+      s.controller = this.makeController(s);
+    }
     this.send(s.window, { type: 'tab:opened', ...this.opened(s) });
-    void s.controller.connect();
+    void this.connectSession(s);
     this.broadcastRegistry();
   }
 
