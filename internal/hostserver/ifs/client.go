@@ -503,6 +503,10 @@ func (cl *Client) download(p string, w io.Writer, progress func(done int64)) (ui
 				return err
 			}
 			got := 0
+			// A writer that stops (the caller's size limit, a full disk) ends the download,
+			// but the replies the server still chains to this request are read first: left
+			// on the wire, the next request would get one of them as its answer.
+			var stopped error
 			for {
 				rep, err := cl.c.Read()
 				if err != nil {
@@ -513,18 +517,22 @@ func (cl *Client) download(p string, w io.Writer, progress func(done int64)) (ui
 				case repRead:
 					n := int(b.U32(24)) - 6
 					data := b.Slice(30, n)
-					if n > 0 && data != nil {
+					if n > 0 && data != nil && stopped == nil {
 						if _, err := w.Write(data); err != nil {
-							return err
-						}
-						got += n
-						done += int64(n)
-						if progress != nil {
-							progress(done)
+							stopped = err
+						} else {
+							got += n
+							done += int64(n)
+							if progress != nil {
+								progress(done)
+							}
 						}
 					}
 				case repReturn:
 					code := b.U16(22)
+					if stopped != nil {
+						break
+					}
 					if code == rcNoMoreData {
 						return nil
 					}
@@ -537,6 +545,9 @@ func (cl *Client) download(p string, w io.Writer, progress func(done int64)) (ui
 				if b.U16(20)&1 == 0 {
 					break
 				}
+			}
+			if stopped != nil {
+				return stopped
 			}
 			if got == 0 {
 				return nil
