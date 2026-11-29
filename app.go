@@ -253,6 +253,38 @@ func (a *App) SettingsSave(text string) error {
 	return writeFileAtomic(p, []byte(text))
 }
 
+// sqlHistoryPath is the file of the Run SQL Scripts history, beside the settings file. It
+// holds statement text and outcome lines only, never result rows.
+func sqlHistoryPath() (string, error) {
+	dir, err := configDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "sql-history.json"), nil
+}
+
+// SqlHistoryLoad returns the text of the SQL history file, or "" when there is none yet.
+func (a *App) SqlHistoryLoad() (string, error) {
+	p, err := sqlHistoryPath()
+	if err != nil {
+		return "", err
+	}
+	b, err := os.ReadFile(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	return string(b), err
+}
+
+// SqlHistorySave replaces the SQL history file atomically (the temporary file is owner-only, like the settings).
+func (a *App) SqlHistorySave(text string) error {
+	p, err := sqlHistoryPath()
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(p, []byte(text))
+}
+
 func (a *App) SettingsFilePath() string {
 	p, _ := settingsPath()
 	return p

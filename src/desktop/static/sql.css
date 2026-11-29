@@ -462,3 +462,106 @@
 .sql-last.error {
   color: var(--sql-err);
 }
+
+/* --- SQL history panel (the History key of the tool bar) --- */
+dialog.modal.sql-history {
+  width: min(760px, 92vw);
+  max-width: none;
+}
+
+.sql-history .history-tools {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sql-history .history-tools input,
+.sql-history .history-tools select {
+  margin-top: 0;
+}
+
+.sql-history .history-tools input {
+  flex: 1 1 auto;
+}
+
+.sql-history .history-tools select {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 55%;
+}
+
+.sql-history .history-list {
+  max-height: 52vh;
+  overflow: auto;
+}
+
+.sql-history .history-group h3 {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 6px 2px 3px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+  background: var(--menu-bg);
+}
+
+.sql-history .history-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+.sql-history .history-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 6px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.sql-history .history-body:hover,
+.sql-history .history-body:focus-visible {
+  background: var(--vscode-list-hoverBackground, rgb(127 127 127 / 15%));
+}
+
+.sql-history .history-text {
+  margin: 0;
+  max-height: 4.5em;
+  overflow: hidden;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sql-history .history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-top: 2px;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.sql-history .history-meta .outcome.ok {
+  color: var(--sql-ok);
+}
+
+.sql-history .history-meta .outcome.error {
+  color: var(--sql-err);
+}
+
+.sql-history .history-empty {
+  margin: 14px 0;
+  opacity: 0.7;
+  text-align: center;
+}

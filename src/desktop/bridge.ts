@@ -208,6 +208,9 @@ interface GoApp {
   SettingsLoad(): Promise<string>;
   SettingsSave(text: string): Promise<void>;
   SettingsFilePath(): Promise<string>;
+  /** The Run SQL Scripts history file (statement text and outcome lines), '' when there is none yet. */
+  SqlHistoryLoad(): Promise<string>;
+  SqlHistorySave(text: string): Promise<void>;
   /** The administrator's machine-wide settings file, '' when there is none. */
   ManagedSettingsLoad(): Promise<string>;
   SettingsPaths(): Promise<SettingsPaths>;

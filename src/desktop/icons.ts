@@ -111,6 +111,8 @@ export const ACTION_ICONS = {
   copy: action('<g class="shape"><rect x="9" y="8.5" width="9.5" height="10.5" rx="1"/><path d="M15 8.5V6.5a1 1 0 0 0-1-1H6.5a1 1 0 0 0-1 1V15a1 1 0 0 0 1 1H9"/></g>'),
   /** Find: a magnifier. */
   find: action('<g class="shape"><circle cx="10.5" cy="10.5" r="5"/><path d="m14.2 14.2 4.8 4.8"/></g>'),
+  /** History: a clock with a counter-clockwise arrow. */
+  history: action('<g class="shape"><path d="M6.4 12a5.6 5.6 0 1 0 1.7-4"/><path d="M6.2 5.6v2.8h2.8"/><path d="M12 9v3.2l2.1 1.3"/></g>'),
   /** Wrap long lines: a returning arrow under text. */
   wrap: action('<g class="shape"><path d="M5 7.5h14M5 12h10.5a2.5 2.5 0 0 1 0 5H13"/><path d="m14.5 15.5-1.5 1.5 1.5 1.5"/><path d="M5 16.5h4"/></g>'),
 } as const;

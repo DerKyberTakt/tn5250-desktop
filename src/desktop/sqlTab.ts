@@ -2,6 +2,8 @@ import { errorText, goApp, type SqlConnInfo, type SqlConnectRequest, type SqlRes
 import { confirmDialog } from './dialogs';
 import { SqlEditor, highlightedCommand, highlightedSql } from './sqlEditor';
 import { ResultView, type ResultHost } from './sqlResult';
+import { sqlHistory, type SqlHistory } from './sqlHistory';
+import { openHistoryPanel } from './sqlHistoryPanel';
 import { actionButton, type ActionIconName, type ActionTone } from './icons';
 import { splitStatements, statementLabel, statementsIn, type Statement } from './sqlScript';
 import { isOutputLines, outcomeText } from './sqlText';
@@ -76,6 +78,8 @@ export class SqlTab {
     private readonly onSignon?: (error?: unknown) => void,
     /** A tab handed over by another window: its connection is open already. */
     private readonly resume?: { connection: string; script: string; filePath: string; dirty: boolean },
+    /** Where the statements that ran are kept (the history of the window). */
+    private readonly history: SqlHistory = sqlHistory,
   ) {
     this.title = `SQL - ${request.host}`;
     this.frame = el('div', 'terminal-frame sql');
@@ -105,6 +109,8 @@ export class SqlTab {
       btn('save', 'save', 'Save the script (Ctrl+S)', 'blue', () => void this.save(false)),
       btn('saveAs', 'saveAs', 'Save the script under a new name', 'blue', () => void this.save(true)),
     );
+    const hist = el('div', 'group');
+    hist.append(btn('history', 'history', 'SQL history: the statements that ran, with time and outcome', 'blue', () => void this.showHistory()));
     this.naming = el('select');
     this.naming.title = 'Naming: SQL (schema.table) or system (library/file)';
     for (const [v, t] of [['sql', 'SQL naming'], ['sys', 'System naming']] as const) {
@@ -115,7 +121,7 @@ export class SqlTab {
     this.naming.value = request.naming || 'sql';
     this.naming.addEventListener('change', () => void this.reconnect());
     this.connEl = el('span', 'conn', `${request.user.toUpperCase()}@${request.host} · not connected`);
-    top.append(run, el('span', 'sep'), file, el('span', 'sep'), this.naming, this.connEl);
+    top.append(run, el('span', 'sep'), file, el('span', 'sep'), hist, el('span', 'sep'), this.naming, this.connEl);
     this.notice = el('div', 'sql-notice');
     this.notice.setAttribute('role', 'status');
     this.notice.hidden = true;
@@ -371,6 +377,7 @@ export class SqlTab {
             this.endStatement();
             this.setOutcome(entry, 'error', `Failed: ${why.message}${why.hint ? ` ${why.hint}` : ''}`);
             this.setLast('error', `Failed: ${why.message}`, s);
+            this.remember(s, `Failed: ${why.message}`, true);
             failed = true;
             stop = !this.connection || (i < list.length - 1 && !(await confirmDialog('Statement failed', 'Continue with the next statement?', 'Continue')));
             break;
@@ -383,6 +390,7 @@ export class SqlTab {
         this.endStatement();
         last = this.report(entry, s, r) ?? last;
         this.setLast(r.kind === 'error' ? 'error' : 'ok', outcomeText(r, 0), s);
+        this.remember(s, outcomeText(r, 0), r.kind === 'error');
         if (r.kind === 'error') {
           failed = true;
           if (i < list.length - 1 && !(await confirmDialog('Statement failed', 'Continue with the next statement?', 'Continue'))) break;
@@ -502,6 +510,53 @@ export class SqlTab {
   private setLast(kind: 'ok' | 'error', text: string, s: Statement): void {
     this.lastEl.className = `sql-last ${kind}`;
     this.lastEl.textContent = `${kind === 'ok' ? '✓' : '✗'} ${text.replace(/\.$/, '')} · ${statementLabel(s)}`;
+  }
+
+  // ---- history -----------------------------------------------------------------------
+
+  private get connectionName(): string {
+    return `${this.request.user}@${this.request.host}`.toUpperCase();
+  }
+
+  /** Notes a statement that ran: its text as typed, when, where and the outcome line (never the rows). */
+  private remember(s: Statement, outcome: string, failed: boolean): void {
+    void this.history.add(this.editor.value.slice(s.start, s.end), this.connectionName, outcome, failed);
+  }
+
+  private async showHistory(): Promise<void> {
+    await openHistoryPanel({
+      history: this.history,
+      connection: this.connectionName,
+      use: (text) => {
+        this.appendStatement(text);
+        this.editor.focus();
+      },
+      runAgain: (text) => void this.runAgain(text),
+    });
+  }
+
+  /** Adds a statement at the end of the script, a blank line after what is there; returns where it starts. */
+  private appendStatement(text: string): number {
+    let body = this.editor.value.trimEnd();
+    // A last SQL statement without its semicolon would swallow the new one.
+    const last = this.statements().pop();
+    if (last && last.kind === 'sql' && !body.endsWith(';')) body += ';';
+    const next = text.trim();
+    const kind = splitStatements(next)[0]?.kind;
+    const closed = kind === 'sql' && !next.endsWith(';') ? `${next};` : next;
+    const start = body ? body.length + 2 : 0;
+    this.editor.value = `${body}${body ? '\n\n' : ''}${closed}\n`;
+    return start;
+  }
+
+  /** Puts a statement from the history at the end of the script and runs it. */
+  private async runAgain(text: string): Promise<void> {
+    if (this.busy) {
+      this.host.notify('A statement is running: wait for it, or stop it, then run this one');
+      return;
+    }
+    const start = this.appendStatement(text);
+    await this.runList(this.statements().filter((st) => st.start >= start), 'Run');
   }
 
   // ---- Result tabs -----------------------------------------------------------------

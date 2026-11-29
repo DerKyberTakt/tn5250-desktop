@@ -245,11 +245,11 @@ describe('outcomeText', () => {
     expect(outcomeText({ kind: 'count', more: false, updateCount: 1, messages: [], elapsedMs: 3 }, 0)).toBe('1 row affected in 3 ms.');
     expect(outcomeText({ kind: 'error', more: false, updateCount: 0, messages: [], elapsedMs: 3 }, 0)).toBe('Failed after 3 ms.');
   });
-  it('the tool bar is icon buttons: run, run all, stop, open, save, save as; no Run From Cursor', async () => {
+  it('the tool bar is icon buttons: run, run all, stop, open, save, save as, history; no Run From Cursor', async () => {
     fakeHost();
     const tab = await openTab();
     const icons = [...tab.frame.querySelectorAll<HTMLButtonElement>('.sql-top button.act')].map((b) => `${b.className.split(' ')[1]}:${b.className.split(' ')[2]}`);
-    expect(icons).toEqual(['play:green', 'playAll:green', 'stop:red', 'folderOpen:blue', 'save:blue', 'saveAs:blue']);
+    expect(icons).toEqual(['play:green', 'playAll:green', 'stop:red', 'folderOpen:blue', 'save:blue', 'saveAs:blue', 'history:blue']);
     expect(tab.frame.querySelector('.sql-top button.stop')?.getAttribute('title')).toMatch(/^Cancel/);
     expect((tab.frame.querySelector('.sql-top button.stop') as HTMLButtonElement).disabled).toBe(true);
   });
