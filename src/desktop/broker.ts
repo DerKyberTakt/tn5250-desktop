@@ -23,6 +23,8 @@ interface Session extends RegistryEntry {
   deviceTemplate: string;
   detail: string;
   controller: SessionController;
+  /** What loading the double-byte tables came to (Diagnostic Report); unset until a connection asked. */
+  dbcsTables?: { codePage: number; script: string; loaded: boolean; error?: string };
 }
 
 /** Tabs opened per device-name template, so * and = produce distinct names. */
@@ -185,7 +187,7 @@ class Broker {
         break;
       case 'tab:trace': {
         const s = this.tabs.get(msg.tab);
-        if (s) this.send(s.window, { type: 'tab:trace', tab: s.tab, request: msg.request, trace: s.controller.exportTrace() });
+        if (s) this.send(s.window, { type: 'tab:trace', tab: s.tab, request: msg.request, trace: s.controller.exportTrace(), ...(s.dbcsTables ? { dbcsTables: s.dbcsTables } : {}) });
         break;
       }
       case 'ui:answer': {
@@ -282,10 +284,15 @@ class Broker {
 
   /** Connects a session; for a double-byte (beta) one the tables of its code page are read first. */
   private async connectSession(s: Session): Promise<void> {
-    if (s.profile.dbcs && !cachedDbcsTables(s.profile.dbcsCodePage)) {
+    const codePage = s.profile.dbcsCodePage;
+    const script = `dist/desktop/dbcs/cp${codePage}.js`;
+    if (s.profile.dbcs && cachedDbcsTables(codePage)) s.dbcsTables = { codePage, script, loaded: true };
+    if (s.profile.dbcs && !cachedDbcsTables(codePage)) {
       try {
-        await loadDbcsTables(s.profile.dbcsCodePage);
+        await loadDbcsTables(codePage);
+        s.dbcsTables = { codePage, script, loaded: true };
       } catch (err) {
+        s.dbcsTables = { codePage, script, loaded: false, error: errorText(err) };
         // The controller reports it: it finds no tables and stays disconnected with a message.
         this.send(s.window, { type: 'tab:log', tab: s.tab, line: `double-byte tables for code page ${s.profile.dbcsCodePage}: ${errorText(err)}` });
       }

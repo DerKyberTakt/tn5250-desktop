@@ -71,6 +71,8 @@ export class TerminalTab {
   private pending: WebviewToHost[] | undefined = [];
   private readonly traces = new Map<string, (trace: Record<string, unknown> | undefined) => void>();
   private traceCounter = 0;
+  /** From the last trace reply: the double-byte table status the broker holds (Diagnostic Report). */
+  dbcsTables: { codePage: number; script: string; loaded: boolean; error?: string } | undefined;
   /** Set while the tab is being handed to another window: dispose() must not close the session. */
   private handedOver = false;
 
@@ -141,6 +143,7 @@ export class TerminalTab {
       case 'tab:trace': {
         const done = this.traces.get(msg.request);
         this.traces.delete(msg.request);
+        this.dbcsTables = msg.dbcsTables;
         done?.(msg.trace);
         break;
       }

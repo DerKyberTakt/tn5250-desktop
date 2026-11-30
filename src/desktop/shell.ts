@@ -5,6 +5,7 @@ import type { SettingsToHost } from '../shared/settingsProtocol';
 import { settingsTarget } from '../shared/settingsTarget';
 import { brokerIsReady, errorText, goApp, onLaunchArgs, onRelay, relay, relayNow, wailsRuntime, type SqlConnectRequest, type SystemInfo, type UpdateInfo } from './bridge';
 import { Credentials } from './credentials';
+import { buildDiagnosticReport, PRIVACY_SENTENCE, reportFileName } from './diagnosticReport';
 import { checkListDialog, choiceDialog, confirmDialog, formDialog, iconListDialog, listDialog, messageDialog, promptDialog, updateDialog } from './dialogs';
 import { ICONS, type IconName } from './icons';
 import { placeAround, play, reducedMotion, snapshot } from './flip';
@@ -1801,6 +1802,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
           { label: 'Print Screen…', run: () => t() && this.printScreen(t() as TerminalTab), enabled: live },
           { label: 'Save Screen As…', run: () => void this.saveScreen(), enabled: live },
           { label: 'Save Trace…', run: () => void this.saveTrace(), enabled: live },
+          { label: 'Save Diagnostic Report…', run: () => void this.saveDiagnosticReport() },
           '-',
           { label: 'Exit', run: () => void this.exit() },
         ],
@@ -1880,6 +1882,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
         items: [
           { label: 'Project Website', run: () => void goApp().OpenURL(PROJECT_URL) },
           { label: 'Settings File Location', run: () => void this.showSettingsPath() },
+          { label: 'Save Diagnostic Report…', run: () => void this.saveDiagnosticReport() },
           '-',
           { label: 'Check for Updates…', run: () => void this.checkForUpdates() },
           {
@@ -1995,6 +1998,45 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     if (!trace) return;
     const saved = await goApp().SaveTextFile('Save session trace', `tn5250-trace-${this.fileSafe(t.title)}.json`, JSON.stringify(trace, null, 1) + '\n', [{ name: 'JSON', patterns: '*.json' }]);
     if (saved) await messageDialog('Trace saved', ['The trace contains screen contents; share it only with people allowed to see them.']);
+  }
+
+  /** File and Help > Save Diagnostic Report…: settings, negotiation, table status, screen and trace in one text file. */
+  private async saveDiagnosticReport(): Promise<void> {
+    const t = this.activeTerminal();
+    if (!t || !t.profile) {
+      await messageDialog('Save Diagnostic Report', ['Open the connection first: the report is about the session in the active tab.']);
+      return;
+    }
+    const go = await confirmDialog(
+      'Save Diagnostic Report',
+      `The file holds the settings of this connection, the data exchanged with the host for this session and the screens that were shown. ${PRIVACY_SENTENCE} The host name, your password, the workstation name and the connection title are left out.`,
+      'Save…',
+    );
+    if (!go) return;
+    const trace = await t.exportTrace();
+    const system = await goApp()
+      .SystemInfo()
+      .catch(() => undefined);
+    const version = await goApp()
+      .Version()
+      .catch(() => '');
+    const now = new Date();
+    const text = buildDiagnosticReport({
+      generated: now,
+      appVersion: version,
+      platform: system?.platform ?? '',
+      userAgent: navigator.userAgent,
+      language: navigator.language,
+      locale: Intl.DateTimeFormat().resolvedOptions().locale,
+      profile: t.profile,
+      status: t.status,
+      statusDetail: t.statusDetail,
+      dbcsTables: t.dbcsTables,
+      screenText: t.screenText() ?? '',
+      trace,
+    });
+    const saved = await goApp().SaveTextFile('Save diagnostic report', reportFileName(now), text, [{ name: 'Text', patterns: '*.txt' }]);
+    if (saved) await messageDialog('Report saved', ['Look through the file before you send it: it contains the user ID and what the screens showed.']);
   }
 
   private async disconnectAll(): Promise<void> {

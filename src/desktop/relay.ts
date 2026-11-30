@@ -38,7 +38,7 @@ export type ToWindow =
   | { type: 'tab:state'; tab: string; status: ConnectionStatus; detail: string }
   | { type: 'tab:log'; tab: string; line: string }
   | { type: 'tab:notify'; tab: string; text: string }
-  | { type: 'tab:trace'; tab: string; request: string; trace: Record<string, unknown> | undefined }
+  | { type: 'tab:trace'; tab: string; request: string; trace: Record<string, unknown> | undefined; dbcsTables?: { codePage: number; script: string; loaded: boolean; error?: string } }
   | { type: 'tab:gone'; tab: string }
   | { type: 'ui:ask'; request: string; tab: string; title: string; text: string; ok: string; then?: 'openSettings'; detail?: string; cancelDefault?: boolean }
   | { type: 'registry'; tabs: RegistryEntry[] }
