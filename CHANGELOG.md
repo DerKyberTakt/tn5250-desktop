@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.3.8 - unreleased
+- Settings > Connection: the host code page and the keyboard type are a drop-down again, one line with the current choice, and you can type into it: click or focus opens the list under it, typing narrows it with the same matching as before (number, country, language, type code), Up/Down/Home/End move, Enter or a click chooses, Esc, Tab or a click elsewhere closes it and puts the current choice back. The current choice is ticked in the open list. The host code pages are now listed alphabetically by name with the number after it ("Germany / Austria (273)", "United States (037)"); a number typed still finds its page. The keyboard types keep IBM's order, with "Automatic" first.
+- Run SQL Scripts > History: the Close key did nothing (the panel cancelled every form submit so that Enter in the filter field would not close it, and that also cancelled the submit a Close key depends on). The Close key is gone; the ESC key in the corner of the panel and the Esc key close it, also after Clear all.
 - IFS: an upload larger than 256 KB is no longer cut off. The write request put the file offset in the 32-bit fields as well as the 64-bit ones; a host at datastream level 16 or higher refuses every block after the first, so only the first 256 KB were kept. Smaller files were never affected.
 - IFS: deleting a folder works. The request was sent with the template of a file delete, which the host refuses.
 - IFS: a file that is read only up to a size limit (viewing or editing a large file) no longer leaves the host's remaining replies on the connection, where the next request took one of them as its answer.

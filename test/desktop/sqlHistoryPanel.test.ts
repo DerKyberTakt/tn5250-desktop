@@ -141,6 +141,65 @@ describe('the history panel', () => {
   });
 });
 
+describe('closing the panel', () => {
+  const noop = { use: () => undefined, runAgain: () => undefined };
+  // jsdom does not carry out a method=dialog submit: do what the browser does (a submit nobody
+  // cancelled closes the dialog), so a handler that cancels the submit has the same effect here.
+  const browserSubmit = (ev: Event): void => {
+    const form = ev.target as HTMLFormElement;
+    queueMicrotask(() => {
+      if (!ev.defaultPrevented && form.method === 'dialog') form.closest('dialog')?.close();
+    });
+  };
+  beforeEach(() => document.addEventListener('submit', browserSubmit));
+  afterEach(() => document.removeEventListener('submit', browserSubmit));
+  const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const confirm = (): HTMLDialogElement => document.querySelector('dialog.modal:not(.sql-history)') as HTMLDialogElement;
+  const esc = (): HTMLButtonElement => document.querySelector('.sql-history .head button.esc') as HTMLButtonElement;
+  const pressEscKey = (d: HTMLDialogElement): void => {
+    // The browser answers Esc on a modal dialog with a cancel event, then close.
+    if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close();
+  };
+
+  it('has no Close button; the corner key closes it with the mouse', async () => {
+    const history = await seeded([entry('a', when(26))]);
+    const closed = openHistoryPanel({ history, connection: 'JSMITH@PUB400.COM', now: () => NOW, ...noop });
+    expect([...document.querySelectorAll('.sql-history .buttons button')].map((b) => b.textContent)).toEqual(['Clear all']);
+    expect(document.querySelector('.sql-history button[type="submit"]')).toBeNull();
+    expect(esc().getAttribute('aria-label')).toBe('Close');
+    esc().click();
+    await closed;
+    expect(panel()).toBeNull();
+  });
+
+  it('after Clear all is confirmed, the corner key and Esc still close it', async () => {
+    for (const how of ['corner', 'esc'] as const) {
+      const history = await seeded([entry('a', when(26)), entry('b', when(25))]);
+      const closed = openHistoryPanel({ history, connection: 'JSMITH@PUB400.COM', now: () => NOW, ...noop });
+      (document.querySelector('.sql-history .history-clear') as HTMLButtonElement).click();
+      // The confirmation's own button submits its form; the browser then closes it.
+      (confirm().querySelector('button[type="submit"]') as HTMLButtonElement).click();
+      await tick();
+      expect(history.entries).toEqual([]);
+      expect(confirm()).toBeNull();
+      expect(panel()?.hasAttribute('open')).toBe(true);
+      if (how === 'corner') esc().click();
+      else pressEscKey(panel()!);
+      await closed;
+      expect(panel()).toBeNull();
+    }
+  });
+
+  it('Enter in the filter field does not close the panel', async () => {
+    const history = await seeded([entry('a', when(26))]);
+    void openHistoryPanel({ history, connection: 'JSMITH@PUB400.COM', now: () => NOW, ...noop });
+    const form = document.querySelector('.sql-history form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    await tick();
+    expect(panel()?.hasAttribute('open')).toBe(true);
+  });
+});
+
 /** A database host server that answers every statement: SELECT with a row, anything else with an error. */
 function fakeHost() {
   const ok = (): SqlResult => ({ kind: 'count', more: false, updateCount: 1, messages: [], elapsedMs: 4 });

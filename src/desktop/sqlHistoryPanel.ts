@@ -47,10 +47,13 @@ export function openHistoryPanel(o: HistoryPanelOptions): Promise<void> {
     const dialog = el('dialog', 'modal sql-history icon-actions');
     const form = el('form');
     form.method = 'dialog';
+    // Enter in the filter field must not submit (and close) the form.
     form.onsubmit = (ev) => ev.preventDefault();
 
     const head = el('div', 'head');
-    head.append(el('h2', undefined, 'SQL history'), escButton(() => dialog.close(), 'Close (Esc)'));
+    const corner = escButton(() => dialog.close(), 'Close (Esc)');
+    corner.setAttribute('aria-label', 'Close');
+    head.append(el('h2', undefined, 'SQL history'), corner);
 
     const filter = el('input', 'history-filter');
     filter.type = 'search';
@@ -125,10 +128,11 @@ export function openHistoryPanel(o: HistoryPanelOptions): Promise<void> {
       })();
     });
     clearAll.classList.add('history-clear');
-    const close = keyButton('Close', 'green', () => undefined, 'primary');
-    close.type = 'submit';
+    // No Close key: the ESC key in the corner and the Esc key close the panel. A submit key
+    // here could not: form.onsubmit above cancels every submit (so Enter in the filter field
+    // does not close it), and with it the method=dialog submit a Close key relied on.
     const buttons = el('div', 'buttons');
-    buttons.append(clearAll, close);
+    buttons.append(clearAll);
 
     filter.addEventListener('input', render);
     scope.addEventListener('change', render);
