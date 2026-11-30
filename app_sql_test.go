@@ -99,3 +99,17 @@ func TestSqlRunQueryStillFallsBack(t *testing.T) {
 		t.Fatal("a read-only query should fall back to the command server")
 	}
 }
+
+func TestQualifiedJob(t *testing.T) {
+	cases := map[string]string{
+		"QZDASOINITQUSER     091086": "091086/QUSER/QZDASOINIT", // 10-character name: no blank before the user
+		"QPADEV0001RICHARD   012345": "012345/RICHARD/QPADEV0001",
+		"MYJOB     RICHARD   012345": "012345/RICHARD/MYJOB",
+		"MYJOB RICHARD 012345":       "012345/RICHARD/MYJOB", // short, blank separated
+	}
+	for in, want := range cases {
+		if got := qualifiedJob(in); got != want {
+			t.Errorf("qualifiedJob(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
