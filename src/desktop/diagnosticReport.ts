@@ -13,7 +13,7 @@ export const LEFT_OUT = '(left out)';
 
 /** The privacy sentence: the dialog and the file's header say the same. */
 export const PRIVACY_SENTENCE =
-  'Typed passwords and other hidden fields are blanked, but the user ID and everything visible on the screens are in this file, so look through it before sending.';
+  'Typed passwords and other hidden fields are blanked, but the user ID, the device name and everything visible on the screens are in this file, so look through it before sending.';
 
 /** What the broker knows about the tables of the double-byte host code page of a session. */
 export interface DbcsTableStatus {

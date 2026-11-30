@@ -2009,7 +2009,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     }
     const go = await confirmDialog(
       'Save Diagnostic Report',
-      `The file holds the settings of this connection, the data exchanged with the host for this session and the screens that were shown. ${PRIVACY_SENTENCE} The host name, your password, the workstation name and the connection title are left out.`,
+      `The file holds the settings of this connection, the data exchanged with the host for this session and the screens that were shown. ${PRIVACY_SENTENCE} The host name, your password and the connection title are left out of the settings part.`,
       'Save…',
     );
     if (!go) return;
@@ -2036,7 +2036,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       trace,
     });
     const saved = await goApp().SaveTextFile('Save diagnostic report', reportFileName(now), text, [{ name: 'Text', patterns: '*.txt' }]);
-    if (saved) await messageDialog('Report saved', ['Look through the file before you send it: it contains the user ID and what the screens showed.']);
+    if (saved) await messageDialog('Report saved', ['Look through the file before you send it: it contains the user ID, the device name and what the screens showed.']);
   }
 
   private async disconnectAll(): Promise<void> {
