@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Enhanced interface (ENPTUI) can be turned off: Connection > Advanced > Enhanced interface. Off, the display answers the host's Query as a plain character display, so the host sends More... / Bottom in place of scroll bars, and GUI windows and menus arrive as text. The scroll bar the terminal draws beside More... / Bottom lists is not drawn either. On by default for a new connection, and an imported ACS session takes it from the profile's `ENPTUI` setting. It takes effect the next time the session connects.
+
 ## 0.3.7 - 2026-11-27
 - Windows: the app, the installer and the MSI are code-signed (Azure Artifact Signing). Windows shows the publisher instead of "unknown publisher". A new certificate builds its reputation with Microsoft over the first downloads, so SmartScreen can still ask once on some PCs.
 - macOS: the app is signed with an Apple Developer ID and notarized by Apple, and the ticket is stapled to the app and to the .dmg. It opens with a double-click; the right-click > Open step is gone.

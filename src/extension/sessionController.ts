@@ -127,6 +127,7 @@ export class SessionController {
         deviceName: this.profile.deviceName,
         keyboardType: this.profile.keyboardType,
         typeAhead: this.profile.typeAhead,
+        enhanced: this.profile.enhancedInterface,
       },
       {
         send: (bytes, forTrace) => {
