@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.8 - unreleased
+## 0.3.8 - 2026-11-30
 - Settings > Connection: the host code page is a drop-down again, one line with the current choice, and you can type into it: click or focus opens the list under it, typing narrows it (number, country, language), Up/Down/Home/End move, Enter or a click chooses, Esc, Tab or a click elsewhere closes it and puts the current choice back. The current choice is ticked in the open list. The pages are listed in the order of their number, the number first ("037 United States", "273 Germany / Austria"). The Keyboard type row is gone from the page: the type sent to the host follows the host code page. A `keyboardType` already stored in the settings file is still sent.
 - Run SQL Scripts > History: the Close key did nothing (the panel cancelled every form submit so that Enter in the filter field would not close it, and that also cancelled the submit a Close key depends on). The Close key is gone; the ESC key in the corner of the panel and the Esc key close it, also after Clear all.
 - IFS: an upload larger than 256 KB is no longer cut off. The write request put the file offset in the 32-bit fields as well as the 64-bit ones; a host at datastream level 16 or higher refuses every block after the first, so only the first 256 KB were kept. Smaller files were never affected.

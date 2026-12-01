@@ -1,12 +1,12 @@
 {
 	"fixed": {
-		"file_version": "0.3.7",
-		"product_version": "0.3.7"
+		"file_version": "0.3.8",
+		"product_version": "0.3.8"
 	},
 	"info": {
 		"0409": {
-			"FileVersion": "0.3.7",
-			"ProductVersion": "0.3.7",
+			"FileVersion": "0.3.8",
+			"ProductVersion": "0.3.8",
 			"CompanyName": "DerKyberTakt",
 			"FileDescription": "5250 terminal emulator for IBM i",
 			"LegalCopyright": "Copyright (c) 2026 Kyle Ward. MIT License.",
