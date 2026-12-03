@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.9 - unreleased
+## 0.3.9 - 2026-12-03
 - Double-byte display (beta): a double-byte character in reverse image is whole again. The background was painted cell by cell, so the second cell covered the right half of the character.
 - Underline and reverse image now cover the empty places too. Where the host underlines an area and fills the rest of it with nulls, the underline stopped at the last character unless the area was an input field; it now runs to the end of the area, as on a 5250 display, and a reverse image bar runs to the end of its area in the same way. The attribute of a field ends with the field: the place after it gets a normal attribute when the host defines the field and left that place empty. This applies to single-byte sessions as well.
 - Run SQL Scripts: text columns of a national or mixed CCSID are decoded with the code page's own table (Japanese 5026, 5035, 930, 939, 1399, Korean 933, 1364, Chinese 935, 1388, 937, 1371, the single-byte pages the terminal offers, and GRAPHIC columns in 300, 16684, 834, 835, 837, 4930, 4933). They were all read as code page 037, so Japanese text came out as Latin letters. Messages of a `CL:` line in such a job CCSID are decoded the same way.
