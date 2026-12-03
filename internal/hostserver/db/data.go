@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/DerKyberTakt/tn5250-desktop/internal/hostserver/codepage"
 	"golang.org/x/text/encoding/charmap"
 )
 
@@ -256,13 +257,17 @@ func decodeGraphic(b []byte, ccsid uint16) string {
 	case 1200, 13488, 17584, 1208:
 		return decodeText(b, ccsid, ccsid)
 	}
+	// The double-byte-only CCSIDs of a GRAPHIC column (300, 16684, 834, 835, 837...).
+	if s, ok := codepage.Decode(b, ccsid); ok {
+		return s
+	}
 	return hexText(b)
 }
 
 // decodeText converts host text to a Go string by CCSID. 0, 1 and 65535 mean "the
-// job's CCSID" (65535 data is passed through CCSID 37 the way a 5250 shows it).
-// Single-byte EBCDIC pages use the 037 table unless Go has the exact one (1047,
-// 1140); the other Latin pages differ from 037 only in a few symbols.
+// job's CCSID". The EBCDIC pages the terminal offers, single-byte and mixed (Japanese,
+// Korean, Chinese), are decoded with the terminal's own tables; a page with no table
+// falls back to 037.
 func decodeText(b []byte, ccsid, job uint16) string {
 	if ccsid == 0 || ccsid == 1 || ccsid == 65535 {
 		ccsid = job
@@ -288,6 +293,11 @@ func decodeText(b []byte, ccsid, job uint16) string {
 	case 1140:
 		out, _ := charmap.CodePage1140.NewDecoder().Bytes(b)
 		return string(out)
+	case 37:
+	default:
+		if s, ok := codepage.Decode(b, ccsid); ok {
+			return s
+		}
 	}
 	out, err := charmap.CodePage037.NewDecoder().Bytes(b)
 	if err != nil {

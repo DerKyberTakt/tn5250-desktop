@@ -48,3 +48,26 @@ func TestDecodeRowsStillDecodes(t *testing.T) {
 		t.Fatalf("rows = %v, err = %v", rows, err)
 	}
 }
+
+// A CHAR column in a Japanese mixed CCSID and a GRAPHIC column in the double-byte-only one
+// come out as the characters, not as 037 text or hex.
+func TestDecodeTextNationalPages(t *testing.T) {
+	mixed := []byte{0x0e, 0x46, 0x44, 0x45, 0x72, 0x0f, 0x8d, 0x8e}
+	if got := decodeText(mixed, 5026, 37); got != "静岡ｼｽ" {
+		t.Errorf("CCSID 5026: %q", got)
+	}
+	// 65535 and 0 mean the job's CCSID.
+	if got := decodeText(mixed, 0, 5026); got != "静岡ｼｽ" {
+		t.Errorf("job CCSID 5026: %q", got)
+	}
+	if got := decodeText([]byte{0x4a}, 273, 37); got != "Ä" {
+		t.Errorf("CCSID 273: %q", got)
+	}
+	if got := decodeText([]byte{0x4a}, 37, 37); got != "¢" {
+		t.Errorf("CCSID 37: %q", got)
+	}
+	f := field{code: typeGraphic, ccsid: 300, length: 4}
+	if got := decodeField(f, []byte{0x46, 0x44, 0x40, 0x40}, 5026); got != "静\u3000" {
+		t.Errorf("GRAPHIC 300: %q", got)
+	}
+}

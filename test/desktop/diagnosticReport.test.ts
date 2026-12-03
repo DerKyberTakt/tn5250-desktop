@@ -21,6 +21,13 @@ const base = (over: Partial<DiagnosticInput> = {}): DiagnosticInput => ({
 });
 
 describe('buildDiagnosticReport', () => {
+  it('prints a double-byte screen without the second-cell markers and says where the device name still is', () => {
+    const text = buildDiagnosticReport(base({ screenText: 'MENU 管￿理￿ 1' }));
+    expect(text).toContain('MENU 管理 1');
+    expect(text).not.toContain('￿');
+    expect(text).toContain(`Device name: ${LEFT_OUT} here; the trace below holds it in the bytes sent to the host`);
+  });
+
   it('leaves out host, user, device name and connection title everywhere but the screen text', () => {
     const text = buildDiagnosticReport(base({ screenText: '' }));
     for (const secret of ['ibmi.example.com', 'TESTUSER', 'KYTEST01', 'Payroll Prod']) expect(text).not.toContain(secret);

@@ -8,6 +8,7 @@
  * the user ID and whatever the screens show are in the file, and the dialog says so.
  */
 import type { TerminalSettings } from '../shared/settings';
+import { withoutContinuations } from '../shared/wide';
 
 export const LEFT_OUT = '(left out)';
 
@@ -115,7 +116,7 @@ export function buildDiagnosticReport(i: DiagnosticInput): string {
     `Host name: ${LEFT_OUT}`,
     `User: ${LEFT_OUT}`,
     `Password: ${LEFT_OUT}`,
-    `Device name: ${LEFT_OUT}`,
+    `Device name: ${LEFT_OUT} here; the trace below holds it in the bytes sent to the host`,
     `Connection title: ${LEFT_OUT}`,
     `Port: ${p.port}`,
     `TLS: ${onOff(p.tls)}`,
@@ -145,7 +146,7 @@ export function buildDiagnosticReport(i: DiagnosticInput): string {
     `Tables: ${tableStatus(p, i.dbcsTables)}`,
     '',
     '== Current screen (hidden fields blank) ==',
-    i.screenText || '(no screen yet)',
+    i.screenText ? withoutContinuations(i.screenText) : '(no screen yet)',
     '',
     '== Trace (as File > Save Trace writes it) ==',
     i.trace ? JSON.stringify(safeTrace(i.trace, p), null, 1) : '(no trace: the session gave none)',

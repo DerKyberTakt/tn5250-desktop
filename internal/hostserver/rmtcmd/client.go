@@ -32,6 +32,7 @@ import (
 	"unicode/utf16"
 
 	hs "github.com/DerKyberTakt/tn5250-desktop/internal/hostserver"
+	"github.com/DerKyberTakt/tn5250-desktop/internal/hostserver/codepage"
 )
 
 // Request and reply ids, code points, return codes.
@@ -308,6 +309,12 @@ func decodeText(b []byte, ccsid uint32) string {
 			u = append(u, binary.BigEndian.Uint16(b[i:]))
 		}
 		return string(utf16.Decode(u))
+	}
+	// Message text in the job's CCSID: a mixed or national page is decoded with its own table.
+	if ccsid != 37 && ccsid <= 0xFFFF {
+		if s, ok := codepage.Decode(b, uint16(ccsid)); ok {
+			return strings.TrimRight(s, " \x00")
+		}
 	}
 	return hs.FromEBCDIC(b)
 }
