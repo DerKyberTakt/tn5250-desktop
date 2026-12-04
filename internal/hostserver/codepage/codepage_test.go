@@ -14,38 +14,38 @@ func h(t *testing.T, s string) []byte {
 	return b
 }
 
-// The byte strings are what an IBM i 7.5 host with a Japanese primary language sent to a
-// 5250 session (a prefecture name in Kanji and in half-width Katakana).
+// The byte strings are the word for the Japanese language in Kanji and in half-width
+// Katakana, as code pages 930 and 939 encode them.
 func TestDecodeMixedJapanese(t *testing.T) {
-	kanji := h(t, "0e4644457245520f")
+	kanji := h(t, "0e4562456648e70f")
 	for _, ccsid := range []uint16{930, 5026, 939, 5035, 1399} {
 		got, ok := Decode(kanji, ccsid)
-		if !ok || got != "静岡県" {
-			t.Errorf("CCSID %d: %q %v, want 静岡県", ccsid, got, ok)
+		if !ok || got != "日本語" {
+			t.Errorf("CCSID %d: %q %v, want 日本語", ccsid, got, ok)
 		}
 	}
-	got, ok := Decode(h(t, "8d8ebe858689bd40c1c2f1"), 5026)
-	if !ok || got != "ｼｽﾞｵｶｹﾝ AB1" {
+	got, ok := Decode(h(t, "97a3bd8abe40c1c2f1"), 5026)
+	if !ok || got != "ﾆﾎﾝｺﾞ AB1" {
 		t.Errorf("5026 single-byte part: %q %v", got, ok)
 	}
 	// 939 and 5035 keep the Latin lower-case letters where 037 has them.
-	got, _ = Decode(h(t, "8182830e46440f84"), 5035)
-	if got != "abc静d" {
+	got, _ = Decode(h(t, "8182830e45620f84"), 5035)
+	if got != "abc日d" {
 		t.Errorf("5035 mixed: %q", got)
 	}
 }
 
 func TestDecodeDoubleByteOnly(t *testing.T) {
-	got, ok := Decode(h(t, "464445724040"), 300)
-	if !ok || got != "静岡　" {
+	got, ok := Decode(h(t, "456245664040"), 300)
+	if !ok || got != "日本　" {
 		t.Errorf("300: %q %v", got, ok)
 	}
 }
 
 func TestDecodeBrokenInput(t *testing.T) {
 	// No closing shift-in, an odd byte, and a pair the page does not assign.
-	got, _ := Decode(h(t, "c10e464445"), 930)
-	if got != "A静�" {
+	got, _ := Decode(h(t, "c10e456245"), 930)
+	if got != "A日�" {
 		t.Errorf("odd byte: %q", got)
 	}
 	got, _ = Decode(h(t, "0e41400f"), 930)
