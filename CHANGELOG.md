@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Import from ACS: the background half of each field colour comes over too (the `colorGreenBg` to `colorBlueBg` settings), so a profile with black text on amber looks the way it does in ACS. A green block becomes the screen background; a profile that sets the screen colour and does not highlight the active field gets no active field tint. Reverse image text takes the field's background when one is set. Thanks to Juan Concepcion (extension pull request #27).
 - Run SQL Scripts: the status line shows the database server job as number/user/name for a 10-character job name too (`091086/QUSER/QZDASOINIT`, ready to paste into DSPJOB). It showed `QZDASOINITQUSER/091086`. Thanks to Richard Moulton (pull request #8).
 - Auto Enter fields (DDS `CHECK(ER)`): the field that fills, or its Field Exit, now sends the Enter key's code (X'F1'), so the program sees Enter. It sent X'3F', the selector light pen's auto enter, which a program that checks the key rejects (desktop issue #9).
 
