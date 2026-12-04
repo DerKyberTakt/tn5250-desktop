@@ -259,6 +259,11 @@ func (a *App) SqlInfo(id string) (SqlConnInfo, error) {
 // qualifiedJob turns the server's 26-character job id (name, user, number) into
 // IBM's qualified form number/user/name, the one WRKJOB and the SQL services show.
 func qualifiedJob(id string) string {
+	// The id is fixed width: name(10) user(10) number(6). A 10-character name leaves no
+	// blank before the user, so splitting on blanks would get it wrong.
+	if len(id) >= 26 {
+		return id[20:26] + "/" + strings.TrimSpace(id[10:20]) + "/" + strings.TrimSpace(id[:10])
+	}
 	f := strings.Fields(id)
 	if len(f) != 3 {
 		return strings.Join(f, "/")
