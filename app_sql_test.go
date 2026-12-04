@@ -105,7 +105,8 @@ func TestQualifiedJob(t *testing.T) {
 		"QZDASOINITQUSER     091086": "091086/QUSER/QZDASOINIT", // 10-character name: no blank before the user
 		"QPADEV0001RICHARD   012345": "012345/RICHARD/QPADEV0001",
 		"MYJOB     RICHARD   012345": "012345/RICHARD/MYJOB",
-		"MYJOB RICHARD 012345":       "012345/RICHARD/MYJOB", // short, blank separated
+		"MYJOB RICHARD 012345":       "012345/RICHARD/MYJOB",   // short, blank separated
+		"QZDASOINITÄBC£      091086": "091086/ÄBC£/QZDASOINIT", // characters longer than one byte
 	}
 	for in, want := range cases {
 		if got := qualifiedJob(in); got != want {

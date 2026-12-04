@@ -261,8 +261,10 @@ func (a *App) SqlInfo(id string) (SqlConnInfo, error) {
 func qualifiedJob(id string) string {
 	// The id is fixed width: name(10) user(10) number(6). A 10-character name leaves no
 	// blank before the user, so splitting on blanks would get it wrong.
-	if len(id) >= 26 {
-		return id[20:26] + "/" + strings.TrimSpace(id[10:20]) + "/" + strings.TrimSpace(id[:10])
+	// Counted in characters, not bytes: # $ @ in a name are other characters, some of them
+	// longer than one byte, on a host whose job CCSID is not 37.
+	if r := []rune(id); len(r) >= 26 {
+		return string(r[20:26]) + "/" + strings.TrimSpace(string(r[10:20])) + "/" + strings.TrimSpace(string(r[:10]))
 	}
 	f := strings.Fields(id)
 	if len(f) != 3 {

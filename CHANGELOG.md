@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Run SQL Scripts: the status line shows the database server job as number/user/name for a 10-character job name too (`091086/QUSER/QZDASOINIT`, ready to paste into DSPJOB). It showed `QZDASOINITQUSER/091086`. Thanks to Richard Moulton (pull request #8).
 - Auto Enter fields (DDS `CHECK(ER)`): the field that fills, or its Field Exit, now sends the Enter key's code (X'F1'), so the program sees Enter. It sent X'3F', the selector light pen's auto enter, which a program that checks the key rejects (desktop issue #9).
 
 ## 0.3.9 - 2026-12-03
