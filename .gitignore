@@ -22,3 +22,12 @@ debug/
 
 # saved session traces (any name): never committed
 *[Tt]race*.json
+
+# diagnostic reports and whatever a tester sends back: user IDs, device names and screens. Never committed.
+tn5250-report-*.txt
+*report*.txt
+testers/
+/20[0-9][0-9][0-9][0-9][0-9][0-9]/
+*.xlsx
+*.pdf
+*sign on*.json
