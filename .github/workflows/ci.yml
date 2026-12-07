@@ -19,9 +19,15 @@ jobs:
             task: windows:build
           - os: ubuntu-24.04
             task: linux:build
+          # Linux on ARM64 (Raspberry Pi, ARM virtual machines). Optional: a failure here is
+          # shown and does not fail the run.
+          - os: ubuntu-24.04-arm
+            task: linux:build
+            optional: true
           - os: macos-latest
             task: darwin:build:universal
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional == true }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Linux on ARM64 (Raspberry Pi, ARM virtual machines): the release has an AppImage, a .deb and a .tar.gz for it, and Check for Updates takes the AppImage of the architecture it runs as. New, and built and started only on GitHub's ARM64 runner so far: please report how it runs (issue #13).
+
 ## 0.3.9 - 2026-12-03
 - Double-byte display (beta): a double-byte character in reverse image is whole again. The background was painted cell by cell, so the second cell covered the right half of the character.
 - Underline and reverse image now cover the empty places too. Where the host underlines an area and fills the rest of it with nulls, the underline stopped at the last character unless the area was an input field; it now runs to the end of the area, as on a 5250 display, and a reverse image bar runs to the end of its area in the same way. The attribute of a field ends with the field: the place after it gets a normal attribute when the host defines the field and left that place empty. This applies to single-byte sessions as well.
