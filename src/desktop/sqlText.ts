@@ -77,7 +77,11 @@ export function outcomeText(r: SqlResult, fetchMs: number): string {
       const n = r.rows?.length ?? 0;
       if (isOutputLines(r)) return `Output: ${plural(n, 'line')} in ${ms}.`;
       const fetched = fetchMs ? ` + ${fmt(fetchMs)} ms` : '';
-      return `Loaded ${plural(n, 'row')} in ${ms}${fetched}. ${r.more ? 'More rows available.' : 'End of data.'}`;
+      // The statement goes to the host as typed; only the grid takes the result a block at a
+      // time. The line says so, so that the first block is not taken for the whole result.
+      return r.more
+        ? `Showing the first ${plural(n, 'row')} in ${ms}${fetched}. The result has more rows: Fetch more or Retrieve all.`
+        : `Loaded ${plural(n, 'row')} in ${ms}${fetched}. End of data.`;
     }
     case 'count':
       return `${plural(r.updateCount, 'row')} affected in ${ms}.`;

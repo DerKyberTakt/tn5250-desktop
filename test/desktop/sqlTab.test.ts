@@ -95,11 +95,11 @@ describe('Run SQL Scripts: one Output pane and numbered Result tabs', () => {
     expect(resultTabs(tab)).toEqual(['Result 1']);
     expect(selectedPane(tab)).toBe('Result 1');
     expect(gridRows(tab)).toBe(2);
-    expect(status(tab)).toBe('Loaded 2 rows in 12 ms. More rows available.');
+    expect(status(tab)).toBe('Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all.');
     expect(foot(tab)).toBe('1 of 1 statement ran');
-    expect(last(tab)).toBe('✓ Loaded 2 rows in 12 ms. More rows available · SELECT * FROM QSYS2.SYSTABLES');
+    expect(last(tab)).toBe('✓ Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all · SELECT * FROM QSYS2.SYSTABLES');
     expect(fake.app.SqlRun).toHaveBeenLastCalledWith('S1', 'SELECT * FROM QSYS2.SYSTABLES', 100);
-    expect(lastLine(tab)).toBe('✓ Loaded 2 rows in 12 ms. More rows available. Result 1');
+    expect(lastLine(tab)).toBe('✓ Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all. Result 1');
     // The statement is echoed with its keywords coloured.
     expect(tab.frame.querySelector('.sql-out-stmt .sq-kw')?.textContent).toBe('SELECT');
     expect(tab.frame.querySelector('.sql-out-head')?.textContent).toMatch(/] {2}Run All…$/);
@@ -170,7 +170,7 @@ describe('Run SQL Scripts: one Output pane and numbered Result tabs', () => {
     expect(resultTabs(tab)).toEqual(['Result 1', 'Result 2']);
     expect(selectedPane(tab)).toBe('Result 2');
     expect(tab.frame.querySelector('.sql-out-head')?.textContent).toMatch(/Run All… \(3 statements\)$/);
-    expect(outputLines(tab)).toEqual(['✓ Loaded 2 rows in 12 ms. More rows available. Result 1', '✓ 3 rows affected in 24 ms.', '✓ Loaded 2 rows in 12 ms. More rows available. Result 2']);
+    expect(outputLines(tab)).toEqual(['✓ Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all. Result 1', '✓ 3 rows affected in 24 ms.', '✓ Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all. Result 2']);
     expect(foot(tab)).toBe('3 of 3 statements ran');
     // Closing the tab on show returns to Output; Clear empties everything.
     (tab.frame.querySelector('.sql-tabs button[aria-selected="true"] .close') as HTMLElement).click();
@@ -210,7 +210,7 @@ describe('Run SQL Scripts: one Output pane and numbered Result tabs', () => {
     expect(fake.app.ClipboardSet).toHaveBeenLastCalledWith('ID\tNAME\r\n1\tname 1\r\n2\t\r\n');
     // A selected row narrows the copy.
     (tab.frame.querySelector('.sql-pane:not([hidden]) .sql-grid tbody tr') as HTMLElement).click();
-    expect(status(tab)).toBe('Loaded 2 rows in 12 ms. More rows available. 1 row selected.');
+    expect(status(tab)).toBe('Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all. 1 row selected.');
     by('copy').click();
     await tick();
     expect(fake.app.ClipboardSet).toHaveBeenLastCalledWith('ID  NAME\r\n--  ------\r\n 1  name 1\r\n');
