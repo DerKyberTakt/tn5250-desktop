@@ -2,6 +2,7 @@ import type { KeyAction } from '../shared/keymap';
 import { ACS_KEYMAP } from '../shared/keymap';
 import { KeyCapture } from './keyCapture';
 import { preserveScroll } from './scroll';
+import { hostLacks, rowShown, type HostKind } from './hostFields';
 import { KEYBOARD_LAYOUTS, MAIN_ROWS, NAV_ROWS, NUMPAD_ROWS, bindingsForCode, blockWidth, capLabel, capWidth, chordName, isLatched, keyFromCode, layoutById, mergePhysical, modsPrefix, nameUsesCode, primaryAcsKey, toggleCap, typesText, type ClickedChord, type KeyboardLayout, type KeyRow } from './visualKeyboard';
 import {
   COLOR_KEYS,
@@ -242,6 +243,8 @@ const HELP: Partial<Record<Key, string>> = {
   keepAlive: 'Send TCP keep-alive probes so firewalls do not drop an idle session.',
   autoSignon: 'Fill the Sign On screen automatically: the user ID and the saved password below, then Enter. Works at every system password level because it types into the screen. Without it, the saved password is still used by the other tools (desktop app: IFS, SQL). If sign-on fails with CPF1120 and the password has characters like ! @ # [ ], check Host Code Page first: the host reads the password with its CCSID, and each failed attempt counts toward QMAXSIGN.',
   signonUser: 'The IBM i user profile for this session: typed on the Sign On screen by Bypass signon, and the account the saved password belongs to. Example: USER1.',
+  kerberosSignon: 'Sign on with the Kerberos ticket of your PC logon, as ACS "Use Kerberos principal name, no prompting" (ACS profiles with that option are imported with it). No password is stored or typed: the ticket for krbsvr400/<host> is requested on every connect (the service name is the host name as typed, so type the fully qualified name) and sent with the connection (IBMTICKET); the host checks it and maps your principal to a user profile through EIM. Needs Network Authentication Service and EIM on the host and QRMTSIGN *VERIFY or *SAMEPRF. When the host does not accept the ticket it shows the Sign On screen and the Output channel says why.',
+  kerberosDnsLookup: 'When the KDC has no ticket for the host name as typed, also try the target of its CNAME alias and the name its address resolves back to (reverse DNS), as needed for a short name or an IP address. Off by default: DNS answers are not authenticated, so with it on a spoofed DNS answer can choose which service the ticket is for.',
   verifyCertificate: 'Check that the host certificate is valid and matches the host name. Turn off for self-signed certificates on internal systems.',
   tlsClientAuth: 'Present a client certificate when the host requires one (ACS "Client Authentication"). EXPERIMENTAL: implemented per the TLS and IBM i telnet specifications but not yet verified against a host that enforces client certificates; report problems with the Output channel log.',
   tlsClientCert: 'PKCS#12 (.pfx/.p12) bundle, or the PEM certificate when using separate files.',
@@ -392,10 +395,13 @@ const PAGES: Array<{ id: string; title: string; group: string; fields: FieldSpec
       YESNO('keepAlive', 'Keep-Alive'),
       YESNO('enhancedInterface', 'Enhanced interface (ENPTUI: GUI windows, scroll bars, menus)'),
       { kind: 'heading', label: 'IBM i signon information' },
-      YESNO('autoSignon', 'Bypass signon'),
-      { kind: 'static', label: 'Warning', text: 'This session uses plain telnet: Bypass signon sends the user ID and password unencrypted on every connect and reconnect, as a typed sign-on does. Switch Protocol to TLS (port 992) where the host offers it.', showIf: 'autoSignon', hideIf: 'tls' },
-      { kind: 'text', key: 'signonUser', label: 'User ID' },
-      { kind: 'button', label: 'Password', text: 'Set Password…', message: 'setPassword' },
+      YESNO('kerberosSignon', 'Use Kerberos principal name, no prompting'),
+      { ...YESNO('kerberosDnsLookup', 'Find the service name through DNS'), showIf: 'kerberosSignon' },
+      { kind: 'static', label: 'Kerberos', text: 'No user ID or password is stored: on every connect the emulator asks Windows (or the system Kerberos library) for a ticket for the service krbsvr400/<host> and sends it to the host, which maps the Kerberos principal to a user profile (EIM). If the host does not create devices automatically (QAUTOVRT 0), set a Workstation ID of an existing display device on the Connection page.', showIf: 'kerberosSignon' },
+      { ...YESNO('autoSignon', 'Bypass signon'), hideIf: 'kerberosSignon' },
+      { kind: 'static', label: 'Warning', text: 'This session uses plain telnet: Bypass signon sends the user ID and password unencrypted on every connect and reconnect, as a typed sign-on does. Switch Protocol to TLS (port 992) where the host offers it.', showIf: 'autoSignon', hideIf: 'tls', showWhen: ['kerberosSignon', ['false']] },
+      { kind: 'text', key: 'signonUser', label: 'User ID', hideIf: 'kerberosSignon' },
+      { kind: 'button', label: 'Password', text: 'Set Password…', message: 'setPassword', hideIf: 'kerberosSignon' },
     ],
   },
   {
@@ -685,6 +691,7 @@ function searchFields(query: string): Array<{ page: (typeof PAGES)[number]; fiel
   for (const p of PAGES) {
     for (const f of p.fields) {
       if (f.kind === 'heading' || f.kind === 'preview' || f.kind === 'watermarkPreview' || f.kind === 'static' || f.kind === 'buttonRow') continue;
+      if ('key' in f && hostLacks(hostKind, f.key)) continue;
       const hay = [f.label, 'key' in f ? String(f.key) : '', 'key' in f ? (HELP[f.key] ?? '') : '', p.title, p.group].join(' ').toLowerCase();
       if (hay.includes(q)) out.push({ page: p, field: f });
     }
@@ -699,7 +706,7 @@ let searchQuery = '';
 /** Filter typed into the Keyboard page's own search box. */
 let keySearch = '';
 let fonts: Array<{ family: string; monospace: boolean }> = [];
-let hostKind: 'vscode' | 'desktop' = 'vscode';
+let hostKind: HostKind = 'vscode';
 let watermarkImageData: string | undefined;
 let fontFace: { family: string; url: string } | undefined;
 let monospaceOnly = true;
@@ -1063,9 +1070,7 @@ function filterList(which: 'codePage' | 'keyboardType', key: Key): HTMLElement {
 }
 
 function renderFieldInner(f: FieldSpec): HTMLElement | undefined {
-  if (f.showIf && !values[f.showIf]) return undefined;
-  if (f.showWhen && !f.showWhen[1].includes(String(values[f.showWhen[0]]))) return undefined;
-  if (f.hideIf && values[f.hideIf]) return undefined;
+  if (!rowShown(hostKind, values, { key: 'key' in f ? f.key : undefined, showIf: f.showIf, hideIf: f.hideIf, showWhen: f.showWhen })) return undefined;
   if (f.kind === 'heading') return el('h4', 'heading', f.label);
   if (f.kind === 'watermarkPreview') {
     const box = el('div', 'preview');

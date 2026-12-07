@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Kerberos sign-on arrives in the VS Code extension (0.2.12). The desktop app takes over the shared engine code for it and does not offer the setting yet (issue #12): a connection imported from an ACS profile that uses Kerberos signs on here as before, on the Sign On screen or with Bypass signon.
 - Run SQL Scripts: a shell command with a hyphen in its name (`ssh-keygen`, `ssh-keyscan`) and an unknown command followed by an option (`mytool --version`) run as Qshell lines without a `QSH:` prefix. They were sent to the database as SQL, together with the lines after them up to the next semicolon.
 - Double-byte display (beta): once its session is connected, a note in the terminal says that this mode is new and asks for a report when a screen looks wrong.
 - SEU source colours: SQL source is recognised by more than a CREATE statement. A condition handler (`DECLARE CONTINUE HANDLER FOR ...`), `DROP`, `ALTER`, `COMMENT ON`, `LABEL ON`, `GRANT` and `REVOKE` statements, and `--` comments however far their text is indented now count as evidence, so a script that only drops or alters objects gets its colours too (desktop issue #7, second sample).
