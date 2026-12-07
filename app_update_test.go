@@ -88,3 +88,17 @@ func TestInstallAppImageKeepsOldOnFailure(t *testing.T) {
 		t.Fatalf("installed file lost: %q, %v", b, err)
 	}
 }
+
+// The updater asks for the AppImage of its own architecture, under the names the release uses.
+func TestAppImageAssetPerArchitecture(t *testing.T) {
+	if got := appImageArch("amd64"); got != "x86_64" {
+		t.Errorf("amd64: %q", got)
+	}
+	if got := appImageArch("arm64"); got != "aarch64" {
+		t.Errorf("arm64: %q", got)
+	}
+	want := "tn5250-terminal-" + appImageArch(runtime.GOARCH) + ".AppImage"
+	if assetAppImage != want {
+		t.Errorf("assetAppImage = %q, want %q", assetAppImage, want)
+	}
+}
