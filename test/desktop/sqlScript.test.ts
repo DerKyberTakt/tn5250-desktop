@@ -81,3 +81,15 @@ describe('picking statements by position', () => {
     expect(statementLabel(s[0]!, 20)).toHaveLength(20);
   });
 });
+
+describe('splitStatements: a shell line the classifier tells by its shape', () => {
+  it('a hyphenated command with empty quotes is one Qshell line, between two others', () => {
+    const src = 'ssh -V\nssh-keygen -t rsa -b 4096 -N "" -C "a-comment" -f /home/jsmith/keys/test_rsa\nls -l /home/jsmith/keys\n';
+    const got = splitStatements(src);
+    expect(got.map((s) => [s.kind, s.text])).toEqual([
+      ['qsh', 'ssh -V'],
+      ['qsh', 'ssh-keygen -t rsa -b 4096 -N "" -C "a-comment" -f /home/jsmith/keys/test_rsa'],
+      ['qsh', 'ls -l /home/jsmith/keys'],
+    ]);
+  });
+});

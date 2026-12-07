@@ -62,6 +62,32 @@ describe('classify', () => {
   });
 });
 
+describe('classify: shell lines told by their shape', () => {
+  it('a hyphenated command name is a shell command', () => {
+    const line = 'ssh-keygen -t rsa -b 4096 -N "" -C "a-comment" -f /home/jsmith/keys/test_rsa';
+    expect(classify(line)).toEqual({ kind: 'qsh', text: line, why: 'shell command ssh-keygen' });
+    expect(classify('ssh-keyscan host.example.com').kind).toBe('qsh');
+    expect(classify('some-tool').why).toBe('shell command name some-tool');
+    expect(classify('some-tool /tmp/x').kind).toBe('qsh');
+  });
+  it('an unknown command followed by an option is a shell command', () => {
+    expect(classify('mytool -list /home/jsmith/x.jks')).toMatchObject({ kind: 'qsh', why: 'shell options' });
+    expect(classify('mytool --version').kind).toBe('qsh');
+    expect(classify('printf "%s" hi').kind).toBe('qsh');
+    expect(classify('stat /home/jsmith').kind).toBe('qsh');
+  });
+  it('SQL and CL keep their lines', () => {
+    expect(classify('VALUES -1').kind).toBe('sql');
+    expect(classify('SET X = -Y').kind).toBe('sql');
+    expect(classify('somethingelse x = 1').kind).toBe('sql');
+    expect(classify('t1 - 5').kind).toBe('sql');
+    expect(classify('x -1').kind).toBe('sql');
+    expect(classify('-- ssh-keygen -t rsa').kind).toBe('sql');
+    expect(classify('DSPLIBL OUTPUT(*PRINT)').kind).toBe('cl');
+    expect(classify('DLYJOB 5').kind).toBe('cl');
+  });
+});
+
 describe('classify: PASE', () => {
   it('a PASE: prefix, a /QOpenSys path or an open-source package tool runs as PASE', () => {
     expect(classify('PASE: bash -c "echo hi"')).toEqual({ kind: 'pase', text: 'bash -c "echo hi"', why: 'prefix PASE:' });
