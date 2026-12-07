@@ -16,6 +16,7 @@ It shares its TN5250 engine and terminal UI with the
 | **Windows 10 / 11** | [Installer (.exe)](https://github.com/DerKyberTakt/tn5250-desktop/releases/latest/download/tn5250-terminal-setup-x64.exe) | [MSI for IT](https://github.com/DerKyberTakt/tn5250-desktop/releases/latest/download/tn5250-terminal-x64.msi) · [Portable (.zip)](https://github.com/DerKyberTakt/tn5250-desktop/releases/latest/download/tn5250-terminal-portable-x64.zip) |
 | **macOS 11+** | [Disk image (.dmg)](https://github.com/DerKyberTakt/tn5250-desktop/releases/latest/download/tn5250-terminal-macos-universal.dmg) | [App (.zip)](https://github.com/DerKyberTakt/tn5250-desktop/releases/latest/download/tn5250-terminal-macos-universal.zip) |
 | **Linux x86_64** | [AppImage](https://github.com/DerKyberTakt/tn5250-desktop/releases/latest/download/tn5250-terminal-x86_64.AppImage) | [.deb and .tar.gz](https://github.com/DerKyberTakt/tn5250-desktop/releases/latest) |
+| **Linux ARM64** (new) | [AppImage](https://github.com/DerKyberTakt/tn5250-desktop/releases/latest/download/tn5250-terminal-aarch64.AppImage) | [.deb and .tar.gz](https://github.com/DerKyberTakt/tn5250-desktop/releases/latest) |
 
 The Windows files are code-signed and the macOS app is signed with an Apple Developer ID and
 notarized by Apple, so they install without "unknown publisher" or "cannot be opened"
@@ -111,6 +112,9 @@ everyone at their next start. [DEPLOYMENT.md](DEPLOYMENT.md) has the details and
 - `tn5250-terminal-x86_64.AppImage`: `chmod +x` and run; updates itself in place.
 - `tn5250-terminal_<version>_amd64.deb`: Debian 13+, Ubuntu 24.04+ and derivatives
   (`sudo apt install ./tn5250-terminal_<version>_amd64.deb`).
+- Linux on ARM64 (Raspberry Pi, ARM virtual machines) has the same three files, named
+  `aarch64` (AppImage) and `arm64` (.deb, .tar.gz). They are new: built and started on
+  GitHub's ARM64 runner, not yet used on a device by us. Please report how they run.
 - `tn5250-terminal-linux-amd64.tar.gz`: the binary with a desktop file and icon;
   `./install.sh` puts them under `~/.local` for the current user. Needs the distribution's
   `libgtk-4` and `libwebkitgtk-6.0` packages (Ubuntu 24.04+, Debian 13+; Arch:

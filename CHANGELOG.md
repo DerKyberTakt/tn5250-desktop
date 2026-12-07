@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Linux on ARM64 (Raspberry Pi, ARM virtual machines): the release has an AppImage, a .deb and a .tar.gz for it, and Check for Updates takes the AppImage of the architecture it runs as. New, and built and started only on GitHub's ARM64 runner so far: please report how it runs (issue #13).
 - Run SQL Scripts: a shell command with a hyphen in its name (`ssh-keygen`, `ssh-keyscan`) and an unknown command followed by an option (`mytool --version`) run as Qshell lines without a `QSH:` prefix. They were sent to the database as SQL, together with the lines after them up to the next semicolon.
 - Double-byte display (beta): once its session is connected, a note in the terminal says that this mode is new and asks for a report when a screen looks wrong.
 - Run SQL Scripts: a result that is shown a block at a time says so. The line read "Loaded 100 rows ... More rows available", which could be taken for a statement cut to 100 rows; it now reads "Showing the first 100 rows ... The result has more rows: Fetch more or Retrieve all". Nothing is added to a statement: it goes to the host as typed, and a CREATE TABLE ... AS (SELECT ...) WITH DATA copies every row.

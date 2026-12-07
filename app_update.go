@@ -15,11 +15,21 @@ import (
 	"github.com/DerKyberTakt/tn5250-desktop/internal/update"
 )
 
+// assetAppImage is the AppImage of the architecture this build runs as: the release has one
+// per architecture, named the way AppImage names them (x86_64, aarch64).
+var assetAppImage = "tn5250-terminal-" + appImageArch(runtime.GOARCH) + ".AppImage"
+
+func appImageArch(goarch string) string {
+	if goarch == "arm64" {
+		return "aarch64"
+	}
+	return "x86_64"
+}
+
 // Release asset names, fixed by .github/workflows/release.yml.
 const (
 	assetSetup    = "tn5250-terminal-setup-x64.exe"
 	assetPortable = "tn5250-terminal-portable-x64.zip"
-	assetAppImage = "tn5250-terminal-x86_64.AppImage"
 	assetMacZip   = "tn5250-terminal-macos-universal.zip"
 	exeName       = "tn5250-terminal.exe"
 	// updatedFromFlag is passed to the new exe after a portable swap so it waits for
