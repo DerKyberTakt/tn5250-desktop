@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.10 - unreleased
 - A Control key that is a terminal key on its own (Right Ctrl = Enter, Left Ctrl = Reset in the ACS keyboard map) acts when it is released, and only when no other key, mouse button or wheel was used while it was down. It acted when it was pressed, so Right Ctrl+V sent Enter to the host before the paste, Left Ctrl+C and Left Ctrl+V pressed Reset first (which also ends insert mode), and AltGr, which Windows reports as Left Ctrl and Right Alt, pressed Reset with every AltGr character. Found by a tester who compared with two IBM clients.
 - Double-byte display (beta): a double-byte character that is typed or pasted into a field is refused with the message that double-byte typing is not in the beta yet, and a paste stops there with that message left on show. It was written into the field as a question mark, which Enter would have sent to the host as data. Single-byte text, half-width katakana included, is typed and pasted as before. Typing double-byte text (the input method editor, paste, the J, E, O and G field types) is the next step of the beta.
 - Linux on ARM64 (Raspberry Pi, ARM virtual machines): the release has an AppImage, a .deb and a .tar.gz for it, and Check for Updates takes the AppImage of the architecture it runs as. New, and built and started only on GitHub's ARM64 runner so far: please report how it runs (issue #13).
