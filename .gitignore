@@ -27,6 +27,8 @@ debug/
 tn5250-report-*.txt
 *report*.txt
 testers/
+# what testers send back is kept here, one folder per round (uat/YYYYMMDD)
+/uat/
 /20[0-9][0-9][0-9][0-9][0-9][0-9]/
 *.xlsx
 *.pdf
