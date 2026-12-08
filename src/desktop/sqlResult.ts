@@ -19,6 +19,8 @@ export interface ResultHost {
   fetchMore(cursor: string, max: number): Promise<SqlResult | undefined>;
   /** True once Stop was pressed; Retrieve all stops after the block in flight. */
   stopRequested(): boolean;
+  /** Retrieve all starts (true) or ends (false): the tab stays busy and its Stop key live for the whole of it. */
+  retrieving(on: boolean): void;
   /** Progress of Retrieve all for the foot ('' when done). */
   progress(text: string): void;
   notify(text: string): void;
@@ -181,7 +183,8 @@ export class ResultView {
     if (!this.hasMore || !r.cursor) return false;
     const next = await this.host.fetchMore(r.cursor, this.fetchRows);
     if (!next) return false;
-    r.rows = [...(r.rows ?? []), ...(next.rows ?? [])];
+    if (!r.rows) r.rows = [];
+    for (const row of next.rows ?? []) r.rows.push(row);
     r.more = next.more;
     r.cursor = next.cursor || r.cursor;
     this.fetchMs += next.elapsedMs;
@@ -205,15 +208,17 @@ export class ResultView {
     if (this.fetching) return;
     this.fetching = true;
     this.updateTools();
+    this.host.retrieving(true);
     try {
-      let first = true;
-      while (this.hasMore && (first || !this.host.stopRequested())) {
-        first = false;
+      while (this.hasMore && !this.host.stopRequested()) {
         if (!(await this.fetchBlock())) break;
-        this.host.progress(`Retrieving all rows of Result ${this.n}: ${plural(this.rows.length, 'row')} so far…`);
+        this.host.progress(`Retrieving all rows of Result ${this.n}: ${plural(this.rows.length, 'row')} so far… (Stop ends it)`);
+        // Let a press of Stop in between the blocks.
+        await new Promise((r) => setTimeout(r, 0));
       }
     } finally {
       this.fetching = false;
+      this.host.retrieving(false);
       this.host.progress('');
       this.render();
     }

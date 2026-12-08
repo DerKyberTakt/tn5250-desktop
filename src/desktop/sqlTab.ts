@@ -46,6 +46,8 @@ export class SqlTab {
   private connection = '';
   private busy = false;
   private stopRequested = false;
+  /** A Retrieve all is running: see resultHost.fetchMore. */
+  private retrievingAll = false;
   private filePath = '';
   private dirty = false;
   private readonly editor: SqlEditor;
@@ -563,18 +565,31 @@ export class SqlTab {
 
   private readonly resultHost: ResultHost = {
     fetchMore: async (cursor, max) => {
-      if (this.busy) return undefined;
-      this.stopRequested = false;
-      this.setBusy(true, 'Fetching more rows…');
+      // During Retrieve all the tab is busy from its first block to its last, so that Stop
+      // stays live and a press between two blocks is not forgotten.
+      const whole = this.retrievingAll;
+      if (this.busy && !whole) return undefined;
+      if (!whole) {
+        this.stopRequested = false;
+        this.setBusy(true, 'Fetching more rows…');
+      }
       try {
         return await goApp().SqlFetch(this.connection, cursor, max);
       } catch (err) {
         this.outputLine('error', `Fetch failed: ${errorText(err)}`);
         return undefined;
       } finally {
-        this.setBusy(false);
-        this.statusEl.textContent = 'Ready';
+        if (!whole) {
+          this.setBusy(false);
+          this.statusEl.textContent = 'Ready';
+        }
       }
+    },
+    retrieving: (on) => {
+      this.retrievingAll = on;
+      if (on) this.stopRequested = false;
+      this.setBusy(on, on ? 'Retrieving all rows…' : undefined);
+      if (!on) this.statusEl.textContent = this.stopRequested ? 'Stopped' : 'Ready';
     },
     stopRequested: () => this.stopRequested,
     progress: (text) => {

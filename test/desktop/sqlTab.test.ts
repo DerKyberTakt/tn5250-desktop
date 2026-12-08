@@ -254,6 +254,37 @@ describe('outcomeText', () => {
     expect((tab.frame.querySelector('.sql-top button.stop') as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('Stop is live for the whole of Retrieve all and ends it', async () => {
+    const fake = fakeHost();
+    let blocks = 0;
+    const columns = [{ name: 'ID', type: 'INTEGER', length: 10, scale: 0, nullable: false }];
+    // A result that never ends by itself.
+    fake.app.SqlFetch.mockImplementation(async (): Promise<SqlResult> => {
+      blocks++;
+      return { kind: 'rows', columns, rows: [[String(blocks)]], more: true, cursor: 'db', updateCount: 0, messages: [], elapsedMs: 1 };
+    });
+    const tab = await openTab();
+    tab.setScript('SELECT * FROM QSYS2.SYSTABLES;');
+    await tab.runAll();
+    const stop = tab.frame.querySelector('.sql-top button.stop') as HTMLButtonElement;
+    expect(stop.disabled).toBe(true);
+    (tab.frame.querySelector('.sql-pane:not([hidden]) .sql-result-bar button.all') as HTMLButtonElement).click();
+    // Between the blocks too, the key never goes off.
+    for (let i = 0; i < 12; i++) {
+      await tick();
+      expect(stop.disabled).toBe(false);
+    }
+    const before = blocks;
+    expect(before).toBeGreaterThan(2);
+    stop.click();
+    for (let i = 0; i < 6; i++) await tick();
+    const after = blocks;
+    expect(after - before).toBeLessThanOrEqual(1);
+    for (let i = 0; i < 6; i++) await tick();
+    expect(blocks).toBe(after);
+    expect(stop.disabled).toBe(true);
+  });
+
   it('Retrieve all keeps fetching until End of data; a later statement takes the cursor from older results', async () => {
     const fake = fakeHost();
     let blocks = 0;
@@ -270,7 +301,7 @@ describe('outcomeText', () => {
     tab.setScript('SELECT * FROM QSYS2.SYSTABLES;');
     await tab.runAll();
     (tab.frame.querySelector('.sql-pane:not([hidden]) .sql-result-bar button.all') as HTMLButtonElement).click();
-    for (let i = 0; i < 8; i++) await tick();
+    for (let i = 0; i < 20; i++) await tick();
     expect(blocks).toBe(3);
     expect(gridRows(tab)).toBe(8);
     expect(status(tab)).toBe('Loaded 8 rows in 12 ms + 12 ms. End of data.');
