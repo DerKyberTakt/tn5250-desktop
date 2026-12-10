@@ -39,6 +39,8 @@ export interface DiagnosticInput {
   statusDetail: string;
   /** From the broker; undefined when it has not tried to load tables (connection not started). */
   dbcsTables?: DbcsTableStatus;
+  /** The state of the system input method, from the program (Windows); undefined elsewhere. */
+  ime?: string[];
   screenText: string;
   /** The trace exactly as Save Trace writes it; undefined when the session gave none. */
   trace?: Record<string, unknown>;
@@ -144,6 +146,8 @@ export function buildDiagnosticReport(i: DiagnosticInput): string {
     '',
     '== Double-byte tables ==',
     `Tables: ${tableStatus(p, i.dbcsTables)}`,
+    `Input method (IME) by field type: ${p.dbcs ? onOff(p.dbcsImeAuto) : 'n/a'}`,
+    ...(i.ime?.length ? i.ime.map((l) => `Input method: ${l}`) : ['Input method: not reported on this system']),
     '',
     '== Current screen (hidden fields blank) ==',
     i.screenText ? withoutContinuations(i.screenText) : '(no screen yet)',

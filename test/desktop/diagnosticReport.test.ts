@@ -21,6 +21,13 @@ const base = (over: Partial<DiagnosticInput> = {}): DiagnosticInput => ({
 });
 
 describe('buildDiagnosticReport', () => {
+  it('the state of the input method, when the program reports it', () => {
+    const on = buildDiagnosticReport(base({ ime: ['Now: focus window Chrome_WidgetWin_1; keyboard layout 0411; input method open 1; conversion mode 0x19', 'Last switch by field type: none in this run'] }));
+    expect(on).toContain('Input method: Now: focus window Chrome_WidgetWin_1; keyboard layout 0411; input method open 1; conversion mode 0x19');
+    expect(on).toContain('Input method: Last switch by field type: none in this run');
+    expect(buildDiagnosticReport(base())).toContain('Input method: not reported on this system');
+  });
+
   it('prints a double-byte screen without the second-cell markers and says where the device name still is', () => {
     const text = buildDiagnosticReport(base({ screenText: 'MENU 管￿理￿ 1' }));
     expect(text).toContain('MENU 管理 1');

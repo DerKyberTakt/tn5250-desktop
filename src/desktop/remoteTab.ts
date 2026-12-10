@@ -367,6 +367,12 @@ export class TerminalTab {
       case 'openUrl':
         if (/^https?:\/\//i.test(msg.url)) void goApp().OpenURL(msg.url);
         break;
+      case 'ime':
+        // The cursor came into a field that takes only double-byte or only single-byte text.
+        void goApp()
+          .ImeSet(msg.open)
+          .catch(() => undefined);
+        break;
       case 'key':
         if (this.keyOverlay) this.host.log(keyLogLine(msg.event, this.lastScreen));
         break;

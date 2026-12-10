@@ -227,6 +227,10 @@ interface GoApp {
   SaveTextFile(title: string, defaultName: string, text: string, filters: FileFilter[]): Promise<boolean>;
   ReadTextFile(path: string): Promise<string>;
   ImageDataURL(path: string): Promise<string>;
+  /** Opens or closes the system input method for the terminal with the keyboard focus (Windows; dropped elsewhere). */
+  ImeSet(open: boolean): Promise<void>;
+  /** The state of the input method for the Diagnostic Report (Windows; none elsewhere). */
+  ImeInfo(): Promise<string[] | null>;
   ClipboardSet(text: string): Promise<void>;
   ClipboardGet(): Promise<string>;
   OpenURL(url: string): Promise<void>;

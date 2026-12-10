@@ -2013,6 +2013,9 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       'Save…',
     );
     if (!go) return;
+    const ime = await goApp()
+      .ImeInfo()
+      .catch(() => null);
     const trace = await t.exportTrace();
     const system = await goApp()
       .SystemInfo()
@@ -2032,6 +2035,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       status: t.status,
       statusDetail: t.statusDetail,
       dbcsTables: t.dbcsTables,
+      ime: ime ?? undefined,
       screenText: t.screenText() ?? '',
       trace,
     });
