@@ -31,9 +31,22 @@ export const ICONS = {
   attn: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5" stroke="currentColor"/><text x="12" y="15.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Segoe UI, sans-serif" fill="#c4372c" stroke="none">ATTN</text>'),
   sysreq: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5" stroke="currentColor"/><text x="12" y="15.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Segoe UI, sans-serif" fill="#1f5fa8" stroke="none">SYS</text>'),
   reset: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5" stroke="currentColor"/><text x="12" y="15.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Segoe UI, sans-serif" fill="#2e9b48" stroke="none">RST</text>'),
-  ifs: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" stroke="#b8891f" fill="#f2c95e"/><path d="M8 14h8" stroke="#7a5a10"/>'),
-  /** Run SQL Scripts: a table with a lightning stroke. */
-  sql: svg('<rect x="3" y="5" width="18" height="14" rx="1.5" stroke="#1f5fa8"/><path d="M3 10h18M9 10v9" stroke="#1f5fa8"/><path d="m15 7-2.5 4.5h3L13 16" stroke="#e0a21b" stroke-width="2" fill="none"/>'),
+  /** A filing cabinet: its drawers slide open on hover (shell.css). */
+  ifs: svg(
+    '<rect x="5" y="2.5" width="14" height="19" rx="1.6" stroke="#8a6a16" fill="#e2b23c"/>' +
+      '<path class="papers" d="M8.5 5.6h7M8.5 13.6h7" stroke="#fffdf2" stroke-width="1.5"/>' +
+      '<g class="drawer d1"><rect x="6.8" y="4.6" width="10.4" height="7" rx="0.8" fill="#f7dc8c" stroke="#8a6a16" stroke-width="1.2"/><path d="M10.5 8.1h3" stroke="#7a5a10" stroke-width="1.6"/></g>' +
+      '<g class="drawer d2"><rect x="6.8" y="12.6" width="10.4" height="7" rx="0.8" fill="#f7dc8c" stroke="#8a6a16" stroke-width="1.2"/><path d="M10.5 16.1h3" stroke="#7a5a10" stroke-width="1.6"/></g>',
+  ),
+  /** SQL, CL and QSH in one tool: a rack, a database beside it, a gear and a bolt. On hover the bolt flashes, the gear turns and the database glows. */
+  sql: svg(
+    '<rect x="2.8" y="3" width="10.4" height="18" rx="1.3" stroke="#1f5fa8"/>' +
+      '<path d="M2.8 9h10.4M2.8 15h10.4" stroke="#1f5fa8" stroke-width="1.2"/>' +
+      '<path d="M5.3 6h2.2M5.3 12h2.2" stroke="#2e9b48" stroke-width="1.6"/>' +
+      '<g class="gear"><path d="M7.31 16.18L7.42 15.16 L8.58 15.16 L8.69 16.18A1.95 1.95 0 0 1 9.24 16.49L10.17 16.08 L10.75 17.08 L9.92 17.68A1.95 1.95 0 0 1 9.92 18.32L10.75 18.92 L10.17 19.92 L9.24 19.51A1.95 1.95 0 0 1 8.69 19.82L8.58 20.84 L7.42 20.84 L7.31 19.82A1.95 1.95 0 0 1 6.76 19.51L5.83 19.92 L5.25 18.92 L6.08 18.32A1.95 1.95 0 0 1 6.08 17.68L5.25 17.08 L5.83 16.08 L6.76 16.49A1.95 1.95 0 0 1 7.31 16.18 ZM7.15 18 a0.85 0.85 0 1 0 1.7 0 a0.85 0.85 0 1 0 -1.7 0 Z" fill="#6b7a8c" stroke="none" fill-rule="evenodd"/></g>' +
+      '<g class="db"><path d="M13 15.2c0-1 1.7-1.7 3.9-1.7s3.9.7 3.9 1.7v4c0 1-1.7 1.7-3.9 1.7S13 20.2 13 19.2z" fill="#dce9f8" stroke="#1f5fa8" stroke-width="1.3"/><path d="M13 15.2c0 1 1.7 1.7 3.9 1.7s3.9-.7 3.9-1.7" stroke="#1f5fa8" stroke-width="1.3"/></g>' +
+      '<path class="bolt" d="m18 2.2-3.4 5.3h2.5l-1.3 4 4.2-5.6h-2.6z" fill="#e0a21b" stroke="#b97f0a" stroke-width="0.6"/>',
+  ),
   /** Split right: a window with a second pane beside the first. */
   split: svg('<rect x="3" y="5" width="18" height="14" rx="1.5" stroke="currentColor"/><path d="M12 5v14" stroke="currentColor"/><path d="M15 10.5 17.5 12 15 13.5" stroke="#2e9b48" stroke-width="1.6"/>'),
   /** Unsplit: the pane folds back into the tab bar. */
@@ -41,11 +54,15 @@ export const ICONS = {
   /** A file viewer tab: a page with lines. */
   viewer: svg('<path d="M6 3.5h8l4 4V20.5H6z" stroke="currentColor"/><path d="M14 3.5v4h4" stroke="currentColor"/><path d="M8.5 12h7M8.5 15h7M8.5 18h4" stroke="#1f5fa8"/>'),
   /** Settings: a gear (eight teeth around a hub). */
-  settings: svg(
-    '<path d="M10.6 3.2h2.8l.5 2.3a6.9 6.9 0 0 1 1.9 1.1l2.2-.8 1.4 2.4-1.7 1.6a6.9 6.9 0 0 1 0 2.2l1.7 1.6-1.4 2.4-2.2-.8a6.9 6.9 0 0 1-1.9 1.1l-.5 2.3h-2.8l-.5-2.3a6.9 6.9 0 0 1-1.9-1.1l-2.2.8-1.4-2.4 1.7-1.6a6.9 6.9 0 0 1 0-2.2L4.6 8.2 6 5.8l2.2.8a6.9 6.9 0 0 1 1.9-1.1z" stroke="currentColor"/><circle cx="12" cy="12" r="2.6" stroke="currentColor"/>',
-  ),
+  settings: svg('<g class="cog"><path d="M10.11 5.16L10.38 2.54 L13.62 2.54 L13.89 5.16A7.1 7.1 0 0 1 15.5 5.82L17.54 4.16 L19.84 6.46 L18.18 8.5A7.1 7.1 0 0 1 18.84 10.11L21.46 10.38 L21.46 13.62 L18.84 13.89A7.1 7.1 0 0 1 18.18 15.5L19.84 17.54 L17.54 19.84 L15.5 18.18A7.1 7.1 0 0 1 13.89 18.84L13.62 21.46 L10.38 21.46 L10.11 18.84A7.1 7.1 0 0 1 8.5 18.18L6.46 19.84 L4.16 17.54 L5.82 15.5A7.1 7.1 0 0 1 5.16 13.89L2.54 13.62 L2.54 10.38 L5.16 10.11A7.1 7.1 0 0 1 5.82 8.5L4.16 6.46 L6.46 4.16 L8.5 5.82A7.1 7.1 0 0 1 10.11 5.16 ZM8.9 12 a3.1 3.1 0 1 0 6.2 0 a3.1 3.1 0 1 0 -6.2 0 Z" fill="currentColor" stroke="none" fill-rule="evenodd"/></g>'),
   /** Check for updates: glows green when a newer release exists. */
-  update: svg('<path d="M12 3.5v11" stroke="currentColor" stroke-width="2"/><path d="m7.5 10 4.5 4.5 4.5-4.5" stroke="currentColor" stroke-width="2"/><path d="M4.5 16v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V16" stroke="currentColor"/>'),
+  update: svg(
+    '<path class="tray" d="M4.5 16v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V16" stroke="currentColor"/>' +
+      '<path class="arrow" d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5" stroke="currentColor" stroke-width="2"/>' +
+      '<path class="flow shaft" d="M12 3.5v10.6" pathLength="100" stroke-width="2.2"/>' +
+      '<path class="flow tip" d="M7.5 10l4.5 4.5 4.5-4.5" pathLength="100" stroke-width="2.2"/>' +
+      '<path class="burst" d="M12 16v2.4M9.6 15.6l-1.9 1.9M14.4 15.6l1.9 1.9M7.6 13.4l-2.2.6M16.4 13.4l2.2.6" stroke-width="1.6"/>',
+  ),
   help: svg('<circle cx="12" cy="12" r="9" stroke="#1f5fa8"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.9-1.1 1.6v.5" stroke="#1f5fa8"/><circle cx="12" cy="17" r=".9" fill="#1f5fa8" stroke="none"/>'),
 } as const;
 
@@ -66,7 +83,7 @@ export const ACTION_ICONS = {
   /** Stop: a square. */
   stop: action('<rect class="shape" x="7.5" y="7.5" width="9" height="9" rx="1.2" fill="currentColor" stroke="none"/>'),
   /** Open: a folder opening. */
-  folderOpen: action('<g class="shape"><path d="M4.5 8V6.5a1 1 0 0 1 1-1h3.2l1.4 1.4h7.4a1 1 0 0 1 1 1V10"/><path d="M3.8 10.5h14.9l-1.6 7.5a1 1 0 0 1-1 .8H6.2a1 1 0 0 1-1-.8z"/></g>'),
+  folderOpen: action('<g class="shape"><path d="M4.5 8V6.5a1 1 0 0 1 1-1h3.2l1.4 1.4h7.4a1 1 0 0 1 1 1V10"/><path class="flap" d="M3.8 10.5h14.9l-1.6 7.5a1 1 0 0 1-1 .8H6.2a1 1 0 0 1-1-.8z"/></g>'),
   /** Markdown: a page with an M. */
   markdown: action('<g class="shape"><rect x="5" y="6" width="14" height="12" rx="1.2"/><path d="M8 15v-6l2.5 3 2.5-3v6"/><path d="M15.5 9.5v5.5M14 13.5l1.5 1.5 1.5-1.5"/></g>'),
   /** TSV: a table. */
@@ -78,7 +95,7 @@ export const ACTION_ICONS = {
   /** Retrieve all: rows with a double arrow down. */
   fetchAll: action('<g class="shape"><path d="M5.5 7h7M5.5 10.5h7M5.5 14h4"/><path d="M17 5.5v12M14.6 11.2 17 13.6l2.4-2.4M14.6 15.1 17 17.5l2.4-2.4"/></g>'),
   /** Edit: a pencil. */
-  pencil: action('<g class="shape"><path d="m14.6 6.4 3 3L9.4 17.6 6 18l.4-3.4z"/><path d="m13.2 7.8 3 3"/></g>'),
+  pencil: action('<path class="trace" d="M6.5 20.5h9" pathLength="100"/><g class="shape"><path d="m14.6 6.4 3 3L9.4 17.6 6 18l.4-3.4z"/><path d="m13.2 7.8 3 3"/></g>'),
   /** Delete: a trash can; the lid is its own group and swings open on hover. */
   trash: action('<g class="lid"><path d="M6.5 8h11"/><path d="M9.8 8V6.6a1 1 0 0 1 1-1h2.4a1 1 0 0 1 1 1V8"/></g><g class="shape"><path d="M7.6 8.2 8.3 17a1.6 1.6 0 0 0 1.6 1.5h4.2A1.6 1.6 0 0 0 15.7 17l.7-8.8"/><path d="M10.4 11v5M13.6 11v5"/></g>'),
   /** New: a page with a folded corner and a plus. */
@@ -86,9 +103,9 @@ export const ACTION_ICONS = {
   /** Record: a dot in a ring. */
   record: action('<circle class="shape" cx="12" cy="12" r="4.6" fill="currentColor" stroke="none"/>'),
   /** Import: an arrow down into a tray. */
-  importFile: action('<g class="shape"><path d="M12 5v9"/><path d="m8.5 10.5 3.5 3.5 3.5-3.5"/><path d="M6 15v2.5a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5V15"/></g>'),
+  importFile: action('<g class="shape"><g class="arrow"><path d="M12 5v9"/><path d="m8.5 10.5 3.5 3.5 3.5-3.5"/></g><path d="M6 15v2.5a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5V15"/></g>'),
   /** Export: an arrow up out of a tray. */
-  exportFile: action('<g class="shape"><path d="M12 14V5"/><path d="M8.5 8.5 12 5l3.5 3.5"/><path d="M6 15v2.5a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5V15"/></g>'),
+  exportFile: action('<g class="shape"><g class="arrow"><path d="M12 14V5"/><path d="M8.5 8.5 12 5l3.5 3.5"/></g><path d="M6 15v2.5a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5V15"/></g>'),
   /** Back: an arrow to the left. */
   back: action('<g class="shape"><path d="M17 12H7"/><path d="m11 7.5-4.5 4.5 4.5 4.5"/></g>'),
   /** Up one level: an arrow up with a bar. */

@@ -2413,3 +2413,317 @@ dialog.modal.macro-editor .buttons button.keycap {
   background: var(--chrome-hover);
   border-color: var(--chrome-border);
 }
+
+/* --- pictures that move on hover (icons.ts). Nothing here runs by itself. --- */
+
+/* Settings: the cog turns an eighth and a bit. */
+.title-tool-settings .cog,
+.tab .tool-icon .cog {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  transition: transform 0.55s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.title-tool-settings:hover .cog,
+.title-tool-settings:focus-visible .cog {
+  transform: rotate(135deg);
+}
+
+/* The filing cabinet: the top drawer slides out, the lower one after it; the papers show. */
+#toolbar .tool-ifs .drawer {
+  transition: transform 0.22s ease;
+}
+
+#toolbar .tool-ifs .papers {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+#toolbar .tool-ifs:hover:not(:disabled) .papers {
+  opacity: 1;
+}
+
+#toolbar .tool-ifs:hover:not(:disabled) .d1 {
+  transform: translateY(1.7px);
+}
+
+#toolbar .tool-ifs:hover:not(:disabled) .d2 {
+  transform: translateY(1.3px);
+  transition-delay: 0.09s;
+}
+
+/* Run SQL Scripts: the bolt flashes, the gear turns, the database glows. */
+#toolbar .tool-sql .gear {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+#toolbar .tool-sql .db {
+  transition: filter 0.25s ease;
+}
+
+#toolbar .tool-sql:hover:not(:disabled) .gear {
+  animation: tool-gear 1.8s linear infinite;
+}
+
+#toolbar .tool-sql:hover:not(:disabled) .bolt {
+  animation: tool-bolt 1.1s steps(1, end) infinite;
+}
+
+#toolbar .tool-sql:hover:not(:disabled) .db {
+  filter: drop-shadow(0 0 2.5px rgb(47 155 230 / 95%));
+}
+
+@keyframes tool-gear {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tool-bolt {
+  0%,
+  22%,
+  44%,
+  100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 3px rgb(255 200 60 / 95%));
+  }
+
+  11%,
+  33% {
+    opacity: 0.25;
+    filter: none;
+  }
+}
+
+/* Update: green runs down the arrow from the top, lighter as it goes, and bursts at the point. */
+.title-tool-update .flow,
+.title-tool-update .burst {
+  opacity: 0;
+  stroke: #2fbf5b;
+}
+
+.title-tool-update .flow {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+}
+
+.title-tool-update .burst {
+  transform-box: view-box;
+  transform-origin: 12px 14.5px;
+}
+
+.title-tool-update:hover .flow.shaft,
+.title-tool-update:focus-visible .flow.shaft {
+  animation: update-shaft 1.5s ease-in infinite;
+}
+
+.title-tool-update:hover .flow.tip,
+.title-tool-update:focus-visible .flow.tip {
+  animation: update-tip 1.5s ease-in infinite;
+}
+
+.title-tool-update:hover .burst,
+.title-tool-update:focus-visible .burst {
+  animation: update-burst 1.5s ease-out infinite;
+}
+
+@keyframes update-shaft {
+  0% {
+    opacity: 1;
+    stroke: #1f9d4a;
+    stroke-dashoffset: 100;
+  }
+
+  45% {
+    opacity: 1;
+    stroke: #7be495;
+    stroke-dashoffset: 0;
+  }
+
+  70% {
+    opacity: 1;
+    stroke: #b9f7cb;
+    stroke-dashoffset: 0;
+  }
+
+  88%,
+  100% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes update-tip {
+  0%,
+  40% {
+    opacity: 0;
+    stroke-dashoffset: 100;
+  }
+
+  41% {
+    opacity: 1;
+    stroke: #7be495;
+    stroke-dashoffset: 100;
+  }
+
+  60% {
+    opacity: 1;
+    stroke: #b9f7cb;
+    stroke-dashoffset: 0;
+  }
+
+  70% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+
+  88%,
+  100% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes update-burst {
+  0%,
+  58% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+
+  64% {
+    opacity: 1;
+    stroke: #b9f7cb;
+    transform: scale(0.7);
+  }
+
+  90%,
+  100% {
+    opacity: 0;
+    stroke: #e6fff0;
+    transform: scale(1.6) translateY(0.6px);
+  }
+}
+
+/* Icon keys with a motion of their own have no ring going round them. */
+.icon-actions button.act.eye .ring,
+.icon-actions button.act.folderOpen .ring,
+.icon-actions button.act.pencil .ring,
+.icon-actions button.act.importFile .ring,
+.icon-actions button.act.exportFile .ring {
+  display: none;
+}
+
+/* View: the eye blinks once. */
+.icon-actions button.act.eye .shape {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+}
+
+.icon-actions button.act.eye:hover:not(:disabled) .shape,
+.icon-actions button.act.eye:focus-visible .shape {
+  animation: act-blink 0.55s ease 1;
+}
+
+@keyframes act-blink {
+  35% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* Open: the front of the folder tips forward. */
+.icon-actions button.act.folderOpen .flap {
+  transform-box: view-box;
+  transform-origin: 3.8px 18.8px;
+  transition: transform 0.25s ease;
+}
+
+.icon-actions button.act.folderOpen:hover:not(:disabled) .flap,
+.icon-actions button.act.folderOpen:focus-visible .flap {
+  transform: skewX(-16deg) scaleY(0.86);
+}
+
+/* Edit, Rename: the pencil leans in and writes a line. */
+.icon-actions button.act.pencil .shape {
+  transform-box: view-box;
+  transform-origin: 6px 18px;
+}
+
+.icon-actions button.act.pencil .trace {
+  stroke: var(--act-color);
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset 0.4s ease 0.1s;
+}
+
+.icon-actions button.act.pencil:hover:not(:disabled) .shape,
+.icon-actions button.act.pencil:focus-visible .shape {
+  transform: rotate(-9deg) translate(1px, -1.5px);
+}
+
+.icon-actions button.act.pencil:hover:not(:disabled) .trace,
+.icon-actions button.act.pencil:focus-visible .trace {
+  stroke-dashoffset: 0;
+}
+
+/* Import, Download: the arrow drops into the tray. Upload: it lifts out of it. */
+.icon-actions button.act.importFile:hover:not(:disabled) .arrow,
+.icon-actions button.act.importFile:focus-visible .arrow {
+  animation: act-drop 0.6s ease 1;
+}
+
+.icon-actions button.act.exportFile:hover:not(:disabled) .arrow,
+.icon-actions button.act.exportFile:focus-visible .arrow {
+  animation: act-lift 0.6s ease 1;
+}
+
+@keyframes act-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+
+  60% {
+    opacity: 1;
+    transform: translateY(1.2px);
+  }
+
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes act-lift {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  60% {
+    opacity: 1;
+    transform: translateY(-1.2px);
+  }
+
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-tool-settings .cog,
+  #toolbar .tool-ifs .drawer,
+  .icon-actions button.act .flap,
+  .icon-actions button.act .trace {
+    transition: none;
+  }
+
+  #toolbar .tool-sql:hover .gear,
+  #toolbar .tool-sql:hover .bolt,
+  .title-tool-update:hover .flow,
+  .title-tool-update:hover .burst,
+  .icon-actions button.act:hover .shape,
+  .icon-actions button.act:hover .arrow {
+    animation: none !important;
+  }
+}
