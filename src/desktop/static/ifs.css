@@ -284,12 +284,8 @@
 }
 
 .ifs-node .icon {
-  display: inline-block;
-  width: 14px;
-  height: 11px;
-  border: 1px solid #b8891f;
-  border-radius: 2px;
-  background: #d9a93a;
+  flex: none;
+  margin-right: 0;
 }
 
 .ifs-list tbody tr.drop-target {
@@ -445,22 +441,101 @@
   color: var(--vscode-list-activeSelectionForeground);
 }
 
-.ifs-path-complete .icon,
+/* The picture before a name (ifsIcons.ts): a folder, or a page that says what kind of file it is. */
+.ifs-tree .icon,
 .ifs-list .icon {
   display: inline-block;
-  width: 14px;
-  height: 11px;
-  margin-right: 7px;
-  vertical-align: -1px;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  opacity: 0.7;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  color: var(--ft, currentColor);
 }
 
-.ifs-list .icon.folder {
-  background: #d9a93a;
-  border-color: #b8891f;
-  opacity: 1;
+.ifs-tree .icon svg,
+.ifs-list .icon svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ifs-list .icon .page,
+.ifs-list .icon .fold {
+  stroke: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+.ifs-list .icon .page {
+  fill: color-mix(in srgb, var(--ft, var(--vscode-foreground)) 9%, transparent);
+}
+
+.ifs-list .icon .band,
+.ifs-list .icon .dot {
+  fill: currentColor;
+  stroke: none;
+}
+
+.icon.folder .tab {
+  fill: #b8891f;
+  stroke: none;
+}
+
+.icon.folder .body {
+  fill: #e0b040;
+  stroke: #b8891f;
+  stroke-width: 0.6;
+}
+
+/* One colour a kind: spreadsheets green, PDF red, pictures violet ... */
+.icon.ft-table,
+.icon.ft-sheet {
+  --ft: #1f9d55;
+}
+
+.icon.ft-pdf {
+  --ft: #d9372c;
+}
+
+.icon.ft-doc,
+.icon.ft-web {
+  --ft: #2f7fd8;
+}
+
+.icon.ft-slides,
+.icon.ft-archive {
+  --ft: #c77a1b;
+}
+
+.icon.ft-image,
+.icon.ft-media {
+  --ft: #9a5bd6;
+}
+
+.icon.ft-code,
+.icon.ft-data {
+  --ft: #0e9aa7;
+}
+
+.icon.ft-key {
+  --ft: #b8891f;
+}
+
+.icon.ft-program,
+.icon.ft-object {
+  --ft: #7a8794;
+}
+
+/* The line of a selected row keeps its pictures readable on the selection colour. */
+.ifs-list tbody tr.selected .icon:not(.folder) {
+  --ft: currentColor;
+}
+
+/* Files dragged in from this computer: the tab says it will take them. */
+.terminal-frame.ifs.file-drop-target-active .ifs-scroll {
+  outline: 2px dashed var(--tab-accent);
+  outline-offset: -4px;
 }
 
 .ifs-message {
@@ -581,6 +656,12 @@
 
 .ifs-menu button:disabled {
   opacity: 0.45;
+}
+
+.ifs-menu .sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--chrome-border);
 }
 
 /* --- viewer / editor tab --- */

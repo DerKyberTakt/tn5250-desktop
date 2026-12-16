@@ -1,7 +1,8 @@
 import { errorText, goApp, wailsRuntime, type IfsConnectRequest, type IfsEntry, type IfsProgress } from './bridge';
-import { choiceDialog, confirmDialog, keyButton, messageDialog, promptDialog } from './dialogs';
+import { confirmDialog, downloadDialog, keyButton, messageDialog, promptDialog, type DownloadChoice } from './dialogs';
 import { actionButton, type ActionIconName, type ActionTone } from './icons';
-import { decodeIfs, encodingLabel, fromBase64, guessCcsid } from './ifsText';
+import { entryIcon } from './ifsIcons';
+import { decodeIfs, fromBase64, guessCcsid } from './ifsText';
 import { IfsTreeModel, canMoveInto, crumbs, filterTreeRows, joinPath, parentPath, pathCandidates, splitTyped, type TreeNode } from './ifsTree';
 import { explainToolError } from './toolErrors';
 
@@ -49,6 +50,8 @@ function typeName(e: IfsEntry): string {
 
 type SortKey = 'name' | 'size' | 'modified' | 'type';
 let transferCounter = 0;
+/** What Download... was last told (where to, UTF-8 or not): the dialog opens with it again. */
+let lastDownload: DownloadChoice | undefined;
 
 /** An ACS-style Integrated File System browser for one host, over the IBM i file server. */
 export class IfsTab {
@@ -211,8 +214,7 @@ export class IfsTab {
     const actions = el('div', 'ifs-actions');
     actions.append(
       btn('tree', 'folderTree', 'blue', 'Show or hide the folder tree', () => this.toggleTree()),
-      btn('upload', 'exportFile', 'green', 'Upload files from this computer (or drop files here)', () => void this.upload([])),
-      btn('download', 'importFile', 'blue', 'Download the selected items (one text file can be converted to UTF-8)', () => void this.download()),
+      btn('upload', 'exportFile', 'green', 'Upload files from this computer (or drop files on the list)', () => void this.upload([])),
       btn('mkdir', 'newFolder', 'green', 'New folder here', () => void this.mkdir()),
       btn('rename', 'pencil', 'yellow', 'Rename the selected item (F2)', () => void this.rename()),
       btn('delete', 'trash', 'red', 'Delete the selected items (Del)', () => void this.remove()),
@@ -291,6 +293,9 @@ export class IfsTab {
     const top = el('div', 'ifs-top icon-actions');
     top.append(bar, actions);
     this.frame.append(top, main, foot);
+    // Files dragged in from this computer are taken anywhere on the tab (the window only
+    // accepts a drop on an element that says it is a target) and go to the folder on show.
+    this.frame.setAttribute('data-file-drop-target', '');
     this.frame.addEventListener('keydown', (e) => this.onKey(e));
     scroller.addEventListener('contextmenu', (e) => this.contextMenu(e));
     this.updateButtons();
@@ -503,7 +508,7 @@ export class IfsTab {
         row.classList.add('error');
         row.title = node.error;
       } else row.title = node.path;
-      row.append(arrow, el('span', 'icon folder'), name);
+      row.append(arrow, entryIcon({ name: node.name, dir: true }), name);
       row.addEventListener('click', () => void this.go(node.path));
       row.addEventListener('dblclick', () => void this.toggleNode(node));
       row.addEventListener('contextmenu', (e) => this.contextMenu(e, node.path));
@@ -758,7 +763,7 @@ export class IfsTab {
       const tr = el('tr', this.selected.has(e.name) ? 'selected' : undefined);
       tr.dataset.name = e.name;
       const name = el('td', 'col-name');
-      name.append(el('span', `icon ${e.dir ? 'folder' : 'file'}`), el('span', undefined, e.name));
+      name.append(entryIcon(e), el('span', undefined, e.name));
       const modified = e.modified && !e.modified.startsWith('0001') ? new Date(e.modified).toLocaleString() : '';
       tr.append(name, el('td', 'col-size', e.dir ? '' : formatSize(e.size)), el('td', 'col-modified', modified), el('td', 'col-type', typeName(e)));
       tr.addEventListener('mousedown', (ev) => this.select(e.name, ev, rows));
@@ -834,7 +839,6 @@ export class IfsTab {
     set('up', !off && this.cwd !== '/');
     set('refresh', !!this.session && !this.busy);
     set('upload', !off);
-    set('download', !off && sel.length > 0);
     set('mkdir', !off);
     set('rename', !off && sel.length === 1);
     set('delete', !off && sel.length > 0);
@@ -893,7 +897,7 @@ export class IfsTab {
         const node = this.tree.find(folder);
         if (node) void this.loadNode(node);
       });
-      item('Copy path', () => void goApp().ClipboardSet(folder));
+      item('Copy Path', () => void goApp().ClipboardSet(folder));
       this.placeMenu(menu, e);
       return;
     }
@@ -908,14 +912,26 @@ export class IfsTab {
       });
       menu.append(b);
     };
-    item('Open', sel.length === 1, () => (sel[0]?.dir ? void this.go(join(this.cwd, sel[0].name)) : this.view(sel[0])));
-    item('Download…', sel.length > 0, () => void this.download());
-    item('Upload here…', true, () => void this.upload([]));
-    item('New folder', true, () => void this.mkdir());
-    item('Rename', sel.length === 1, () => void this.rename());
-    item('Delete', sel.length > 0, () => void this.remove());
-    item('Copy path', true, () => void goApp().ClipboardSet(sel.length === 1 && sel[0] ? join(this.cwd, sel[0].name) : this.cwd));
-    item('Refresh', true, () => void this.go(this.cwd, false));
+    const rule = (): void => void menu.append(el('div', 'sep'));
+    const one = sel.length === 1 ? sel[0] : undefined;
+    const oneFile = one && !one.dir && one.type !== 4 ? one : undefined;
+    const on = !!this.session && !this.busy;
+    // The order ACS has in its Integrated File System window.
+    item('New Folder…', on, () => void this.mkdir());
+    item('Delete', on && sel.length > 0, () => void this.remove());
+    item('Rename…', on && !!one, () => void this.rename());
+    rule();
+    item('Download', on && sel.length > 0, () => void this.download());
+    item('Download…', on && sel.length > 0, () => void this.downloadAs());
+    item('Download and View', on && !!oneFile, () => void this.downloadAndView());
+    item('Upload…', on, () => void this.upload([]));
+    rule();
+    if (one?.dir) item('Open', on, () => void this.go(join(this.cwd, one.name)));
+    else item('View', on && !!oneFile, () => this.view(oneFile));
+    item('Copy Path', true, () => void goApp().ClipboardSet(one ? join(this.cwd, one.name) : this.cwd));
+    item('Properties', !!one, () => void this.properties());
+    rule();
+    item('Refresh', !!this.session, () => void this.go(this.cwd, false));
     this.placeMenu(menu, e);
   }
 
@@ -1034,50 +1050,115 @@ export class IfsTab {
   /** The read limit for a converted download; bigger files are downloaded as they are. */
   static readonly CONVERT_LIMIT = 16 * 1024 * 1024;
 
-  private async download(): Promise<void> {
-    const sel = this.selection();
-    if (!sel.length) return;
-    const one = sel.length === 1 && !sel[0]?.dir && sel[0]?.type !== 4 ? sel[0] : undefined;
-    if (one) {
-      const choice = await choiceDialog(
-        'Download',
-        [`${one.name}: save it as it is on the host, or convert the text to UTF-8 first.`, 'The code page comes from the file; an EBCDIC file becomes readable on this computer.'],
-        ['As on the host', 'Convert to UTF-8'],
-      );
-      if (!choice) return;
-      if (choice === 'Convert to UTF-8') {
-        await this.downloadConverted(one);
-        return;
-      }
-    }
+  /** What a file or a folder is, in the words of a Properties window. */
+  private async properties(): Promise<void> {
+    const [e] = this.selection();
+    if (!e) return;
+    const when = (iso: string): string => (iso && !iso.startsWith('0001') ? new Date(iso).toLocaleString() : '');
+    const rows: Array<[string, string]> = [
+      ['Name', e.name],
+      ['Location', this.cwd],
+      ['Type', typeName(e)],
+      ['Size', e.dir ? '' : `${formatSize(e.size)} (${e.size.toLocaleString()} bytes)`],
+      ['Modified', when(e.modified)],
+      ['Created', when(e.created)],
+      ['Read-only', e.readOnly ? 'Yes' : 'No'],
+      ['Hidden', e.hidden ? 'Yes' : 'No'],
+      ['Host', `${this.request.host} as ${this.request.user.toUpperCase()}`],
+    ];
+    await messageDialog(
+      'Properties',
+      rows.filter(([, value]) => value).map(([name, value]) => `${name}: ${value}`),
+    );
+  }
+
+  /** Runs a download into a folder of this computer with its progress bar; undefined when it failed or was cancelled. */
+  private async downloadTo(entries: IfsEntry[], dest: string): Promise<{ files: number; folder: string; paths: string[] } | undefined> {
     const id = this.beginTransfer('Downloading');
     try {
-      const n = await goApp().IfsDownload(this.session, sel.map((e) => join(this.cwd, e.name)), id);
-      if (n > 0) this.host.notify(`Downloaded ${n} file(s)`);
+      const r = await goApp().IfsDownloadTo(this.session, entries.map((e) => join(this.cwd, e.name)), dest, id);
+      return { files: r.files, folder: r.folder, paths: r.paths ?? [] };
     } catch (err) {
       this.host.notify(errorText(err) === 'cancelled' ? 'Download cancelled' : errorText(err));
+      return undefined;
     } finally {
       this.endTransfer();
     }
   }
 
-  private async downloadConverted(e: IfsEntry): Promise<void> {
+  private downloaded(files: number, names: IfsEntry[], folder: string): void {
+    const what = names.length === 1 && !names[0]?.dir ? (names[0]?.name ?? '') : `${files} file${files === 1 ? '' : 's'}`;
+    this.host.notify(`Downloaded ${what} to ${folder}`);
+  }
+
+  /** Download: the selected items go into the Downloads folder as they are on the host, without a question. */
+  private async download(): Promise<void> {
+    const sel = this.selection();
+    if (!sel.length || !this.session || this.busy) return;
+    const r = await this.downloadTo(sel, 'downloads');
+    if (r) this.downloaded(r.files, sel, r.folder);
+  }
+
+  /** Download...: asks where to (Downloads, the Desktop, a folder to pick) and whether text is saved as UTF-8. */
+  private async downloadAs(): Promise<void> {
+    const sel = this.selection();
+    if (!sel.length || !this.session || this.busy) return;
+    const what = sel.length === 1 ? (sel[0]?.name ?? '') : `${sel.length} items from ${this.cwd}`;
+    const choice = await downloadDialog(what, () => goApp().IfsPickFolder(), lastDownload);
+    if (!choice) return;
+    lastDownload = choice;
+    if (!choice.utf8) {
+      const r = await this.downloadTo(sel, choice.dest);
+      if (r) this.downloaded(r.files, sel, r.folder);
+      return;
+    }
+    // Text becomes UTF-8 here (the code page comes from the file); a folder, a QSYS.LIB object
+    // or a file past the limit is copied as it is.
+    const text = sel.filter((e) => !e.dir && e.type !== 4 && e.size <= IfsTab.CONVERT_LIMIT);
+    const asIs = sel.filter((e) => !text.includes(e));
+    let converted = 0;
+    let folder = '';
     this.setBusy(true);
     try {
-      const r = await goApp().IfsReadBytes(this.session, join(this.cwd, e.name), IfsTab.CONVERT_LIMIT);
-      if (r.truncated) {
-        this.host.notify(`${e.name} is ${formatSize(r.size)}; conversion stops at ${formatSize(IfsTab.CONVERT_LIMIT)}. Download it as it is.`);
-        return;
+      for (const e of text) {
+        const r = await goApp().IfsReadBytes(this.session, join(this.cwd, e.name), IfsTab.CONVERT_LIMIT);
+        if (r.truncated) {
+          asIs.push(e);
+          continue;
+        }
+        const bytes = fromBase64(r.data);
+        const saved = await goApp().IfsSaveText(choice.dest, e.name, decodeIfs(bytes, guessCcsid(bytes, r.ccsid)));
+        folder = parentLocal(saved);
+        converted++;
       }
-      const bytes = fromBase64(r.data);
-      const ccsid = guessCcsid(bytes, r.ccsid);
-      const text = decodeIfs(bytes, ccsid);
-      const saved = await goApp().SaveTextFile(`Save ${e.name} as UTF-8`, e.name, text, [{ name: 'Text', patterns: '*.*' }]);
-      if (saved) this.host.notify(`Saved ${e.name} as UTF-8 (read as ${encodingLabel(ccsid)})`);
     } catch (err) {
       this.host.notify(errorText(err));
+      return;
     } finally {
       this.setBusy(false);
+    }
+    let copied = 0;
+    if (asIs.length) {
+      const r = await this.downloadTo(asIs, choice.dest);
+      if (!r) return;
+      copied = r.files;
+      folder = r.folder;
+    }
+    this.host.notify(`Saved ${converted} file${converted === 1 ? '' : 's'} as UTF-8${copied ? ` and ${copied} as on the host` : ''} to ${folder}`);
+  }
+
+  /** Download and View: the file goes into Downloads and opens in the program this computer has for it. */
+  private async downloadAndView(): Promise<void> {
+    const [e] = this.selection();
+    if (!e || e.dir || e.type === 4 || !this.session || this.busy) return;
+    const r = await this.downloadTo([e], 'downloads');
+    const local = r?.paths[0];
+    if (!r || !local) return;
+    this.downloaded(r.files, [e], r.folder);
+    try {
+      await goApp().IfsOpenLocal(local, false);
+    } catch (err) {
+      this.host.notify(`Downloaded, but it could not be opened: ${errorText(err)}`);
     }
   }
 
@@ -1106,6 +1187,12 @@ export class IfsTab {
       await this.go(this.cwd, false);
     }
   }
+}
+
+/** The folder of a path on this computer (either kind of slash). */
+function parentLocal(p: string): string {
+  const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
+  return i > 0 ? p.slice(0, i) : p;
 }
 
 /** Absolute, forward slashes, "." and ".." resolved, no trailing slash (like ifs.Clean in Go). */

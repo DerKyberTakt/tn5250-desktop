@@ -27,6 +27,13 @@ function fakeHost(tree: Record<string, string[]>) {
     ClipboardSet: vi.fn(async () => undefined),
     IfsReadBytes: vi.fn(async () => ({ data: btoa('hello'), ccsid: 1208, size: 5, truncated: false })),
     SaveTextFile: vi.fn(async () => true),
+    IfsPickFolder: vi.fn(async () => 'D:/exports'),
+    IfsDownloadTo: vi.fn(async (_id: string, remotes: string[], dest: string, _transfer: string) => {
+      const folder = dest === 'downloads' ? 'C:/Users/user/Downloads' : dest === 'desktop' ? 'C:/Users/user/Desktop' : dest;
+      return { files: remotes.length, folder, paths: remotes.map((r) => `${folder}/${r.split('/').pop()}`) };
+    }),
+    IfsSaveText: vi.fn(async (dest: string, name: string, _text: string) => `${dest === 'downloads' ? 'C:/Users/user/Downloads' : dest}/${name}`),
+    IfsOpenLocal: vi.fn(async () => undefined),
   };
   window.go = { main: { App: app as never } };
   window.runtime = { EventsOn: () => () => undefined } as never;
@@ -134,8 +141,9 @@ describe('IFS tab: mouse navigation', () => {
     await tab.start();
     expect(tab.frame.querySelector('.ifs-top')?.classList.contains('icon-actions')).toBe(true);
     const icons = [...tab.frame.querySelectorAll<HTMLButtonElement>('.ifs-top button.act')].map((b) => b.className.split(' ')[1]);
-    expect(icons).toEqual(['back', 'up', 'refresh', 'folderTree', 'exportFile', 'importFile', 'newFolder', 'pencil', 'trash', 'eye']);
-    expect(tab.frame.querySelectorAll('.ifs-top button.act svg .ring')).toHaveLength(10);
+    // No Download key: the menu of a row has Download, Download... and Download and View.
+    expect(icons).toEqual(['back', 'up', 'refresh', 'folderTree', 'exportFile', 'newFolder', 'pencil', 'trash', 'eye']);
+    expect(tab.frame.querySelectorAll('.ifs-top button.act svg .ring')).toHaveLength(9);
     // No pencil for the path (Ctrl+L and a click on the crumbs do it); the name filter has its own row above the headers.
     expect(tab.frame.querySelector('.ifs-path-edit')).toBeNull();
     const listPane = tab.frame.querySelector('.ifs-listpane')!;
@@ -143,9 +151,9 @@ describe('IFS tab: mouse navigation', () => {
     expect(listPane.querySelector('.ifs-filter-row .ifs-search')).not.toBeNull();
     expect(listPane.querySelector('.ifs-filter-row button.act.subtree')).not.toBeNull();
     expect(listPane.children[1]?.className).toBe('ifs-scroll');
-    // Nothing selected: view, rename, delete and download are off; upload and new folder are on.
+    // Nothing selected: view, rename and delete are off; upload and new folder are on.
     const state = Object.fromEntries([...tab.frame.querySelectorAll<HTMLButtonElement>('.ifs-top button.act')].map((b) => [b.className.split(' ')[1], b.disabled]));
-    expect(state).toMatchObject({ eye: true, pencil: true, trash: true, importFile: true, exportFile: false, newFolder: false });
+    expect(state).toMatchObject({ eye: true, pencil: true, trash: true, exportFile: false, newFolder: false });
   });
 
   it('expands a tree node on its arrow and navigates on its name', async () => {
@@ -277,5 +285,138 @@ describe('IFS tab: mouse navigation', () => {
     await tab.moveInto(['/home/JSMITH/src'], '/home/JSMITH/src');
     await tab.moveInto(['/home/JSMITH/src'], '/home/JSMITH');
     expect(calls.filter((c) => c.startsWith('rename'))).toEqual([]);
+  });
+});
+
+describe('IFS tab: the menu of a row, downloads, pictures', () => {
+  beforeEach(() => {
+    document.body.replaceChildren();
+    host.notify.mockClear();
+    // jsdom has no showModal(): the dialogs only need open/close and the close event.
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+  });
+
+  /** Presses the primary key of a form dialog (jsdom submits but does not close a method=dialog form). */
+  const submit = (dialog: HTMLDialogElement): void => {
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    if (dialog.hasAttribute('open')) dialog.close();
+  };
+
+  async function open(files: string[]): Promise<{ tab: IfsTab; app: ReturnType<typeof fakeHost>['app'] }> {
+    const { app } = fakeHost({ '/': ['home/'], '/home': ['JSMITH/'], '/home/JSMITH': files });
+    const tab = new IfsTab(host, request);
+    document.body.append(tab.frame);
+    await tab.start();
+    for (let i = 0; i < 3; i++) await tick();
+    return { tab, app };
+  }
+  const row = (tab: IfsTab, name: string): HTMLTableRowElement => [...tab.frame.querySelectorAll<HTMLTableRowElement>('.ifs-list tbody tr')].find((r) => r.dataset.name === name)!;
+  const pick = (tab: IfsTab, name: string, ctrl = false): void => void row(tab, name).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, ctrlKey: ctrl }));
+  const menu = (tab: IfsTab, name: string): HTMLButtonElement[] => {
+    row(tab, name).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+    return [...document.querySelectorAll<HTMLButtonElement>('.ifs-menu button')];
+  };
+  const choose = (items: HTMLButtonElement[], label: string): void => items.find((b) => b.textContent === label)!.click();
+
+  it('has the entries ACS has, in its order, with what does not fit the selection switched off', async () => {
+    const { tab } = await open(['src/', 'report.csv']);
+    pick(tab, 'report.csv');
+    const items = menu(tab, 'report.csv');
+    expect(items.map((b) => b.textContent)).toEqual(['New Folder…', 'Delete', 'Rename…', 'Download', 'Download…', 'Download and View', 'Upload…', 'View', 'Copy Path', 'Properties', 'Refresh']);
+    expect(items.filter((b) => b.disabled)).toEqual([]);
+    expect(document.querySelectorAll('.ifs-menu .sep')).toHaveLength(3);
+    document.querySelector('.ifs-menu')?.remove();
+    // A folder: Open in place of View, and it cannot be downloaded and viewed.
+    pick(tab, 'src');
+    const folder = menu(tab, 'src');
+    expect(folder.map((b) => b.textContent)).toContain('Open');
+    expect(folder.find((b) => b.textContent === 'Download and View')?.disabled).toBe(true);
+    expect(folder.find((b) => b.textContent === 'Download')?.disabled).toBe(false);
+  });
+
+  it('Download puts the selection into the Downloads folder without a question', async () => {
+    const { tab, app } = await open(['report.csv', 'notes.txt']);
+    pick(tab, 'report.csv');
+    pick(tab, 'notes.txt', true);
+    choose(menu(tab, 'notes.txt'), 'Download');
+    for (let i = 0; i < 4; i++) await tick();
+    expect(document.querySelector('dialog')).toBeNull();
+    expect(app.IfsDownloadTo).toHaveBeenCalledWith('S1', ['/home/JSMITH/report.csv', '/home/JSMITH/notes.txt'], 'downloads', expect.any(String));
+    expect(host.notify).toHaveBeenCalledWith('Downloaded 2 files to C:/Users/user/Downloads');
+  });
+
+  it('Download… asks where to; a folder that was browsed for is where the files go', async () => {
+    const { tab, app } = await open(['report.csv']);
+    pick(tab, 'report.csv');
+    choose(menu(tab, 'report.csv'), 'Download…');
+    await tick();
+    const dialog = document.querySelector('dialog.download') as HTMLDialogElement;
+    expect([...dialog.querySelectorAll('fieldset.radios label.check')].map((l) => l.textContent?.trim())).toEqual(['Downloads folder', 'Desktop', 'Specify a location']);
+    expect((dialog.querySelector('input[value="downloads"]') as HTMLInputElement).checked).toBe(true);
+    (dialog.querySelector('.browse button') as HTMLButtonElement).click();
+    await tick();
+    expect((dialog.querySelector('.browse input') as HTMLInputElement).value).toBe('D:/exports');
+    expect((dialog.querySelector('input[value="other"]') as HTMLInputElement).checked).toBe(true);
+    submit(dialog);
+    for (let i = 0; i < 4; i++) await tick();
+    expect(app.IfsDownloadTo).toHaveBeenCalledWith('S1', ['/home/JSMITH/report.csv'], 'D:/exports', expect.any(String));
+    expect(host.notify).toHaveBeenCalledWith('Downloaded report.csv to D:/exports');
+  });
+
+  it('Download… with "Save to UTF-8 text file" converts the text and copies a folder as it is', async () => {
+    const { tab, app } = await open(['src/', 'report.csv']);
+    pick(tab, 'report.csv');
+    pick(tab, 'src', true);
+    choose(menu(tab, 'src'), 'Download…');
+    await tick();
+    const dialog = document.querySelector('dialog.download') as HTMLDialogElement;
+    // The dialog remembers the folder of the time before.
+    expect((dialog.querySelector('.browse input') as HTMLInputElement).value).toBe('D:/exports');
+    (dialog.querySelector('input[value="downloads"]') as HTMLInputElement).checked = true;
+    (dialog.querySelector('label.check input[type="checkbox"]') as HTMLInputElement).checked = true;
+    submit(dialog);
+    for (let i = 0; i < 8; i++) await tick();
+    expect(app.IfsSaveText).toHaveBeenCalledWith('downloads', 'report.csv', 'hello');
+    expect(app.IfsDownloadTo).toHaveBeenCalledWith('S1', ['/home/JSMITH/src'], 'downloads', expect.any(String));
+    expect(host.notify).toHaveBeenCalledWith('Saved 1 file as UTF-8 and 1 as on the host to C:/Users/user/Downloads');
+  });
+
+  it('Download and View downloads the file and opens what was downloaded', async () => {
+    const { tab, app } = await open(['invoice.pdf']);
+    pick(tab, 'invoice.pdf');
+    choose(menu(tab, 'invoice.pdf'), 'Download and View');
+    for (let i = 0; i < 6; i++) await tick();
+    expect(app.IfsDownloadTo).toHaveBeenCalledWith('S1', ['/home/JSMITH/invoice.pdf'], 'downloads', expect.any(String));
+    expect(app.IfsOpenLocal).toHaveBeenCalledWith('C:/Users/user/Downloads/invoice.pdf', false);
+  });
+
+  it('Properties tells what the row is', async () => {
+    const { tab } = await open(['report.csv']);
+    pick(tab, 'report.csv');
+    choose(menu(tab, 'report.csv'), 'Properties');
+    await tick();
+    const lines = [...document.querySelectorAll('dialog p')].map((p) => p.textContent);
+    expect(lines).toContain('Name: report.csv');
+    expect(lines).toContain('Location: /home/JSMITH');
+    expect(lines).toContain('Type: CSV file');
+    expect(lines.some((l) => l?.startsWith('Size: ') && l.includes('(12 bytes)'))).toBe(true);
+  });
+
+  it('takes files dropped from this computer: the tab is a drop target of the window', async () => {
+    const { tab } = await open([]);
+    expect(tab.frame.hasAttribute('data-file-drop-target')).toBe(true);
+  });
+
+  it('draws a picture for the kind of each row', async () => {
+    const { tab } = await open(['src/', 'report.csv', 'invoice.pdf', 'photo.PNG', 'build.savf', 'QCLSRC.MBR', 'README', 'data']);
+    const kinds = Object.fromEntries([...tab.frame.querySelectorAll<HTMLTableRowElement>('.ifs-list tbody tr')].map((r) => [r.dataset.name, r.querySelector('.icon')?.className.split(' ')[1]]));
+    expect(kinds).toEqual({ src: 'ft-folder', 'report.csv': 'ft-table', 'invoice.pdf': 'ft-pdf', 'photo.PNG': 'ft-image', 'build.savf': 'ft-archive', 'QCLSRC.MBR': 'ft-code', README: 'ft-text', data: 'ft-file' });
+    expect(tab.frame.querySelectorAll('.ifs-list tbody tr .icon svg')).toHaveLength(8);
   });
 });

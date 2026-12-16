@@ -139,6 +139,13 @@ export interface IfsEntry {
   hidden: boolean;
 }
 
+/** What IfsDownloadTo did: `paths` has the local path of every item asked for. */
+export interface IfsDownloaded {
+  files: number;
+  folder: string;
+  paths: string[] | null;
+}
+
 /** One match of IfsSearch: `name` is the path relative to the folder searched. */
 export interface IfsHit {
   name: string;
@@ -249,6 +256,14 @@ interface GoApp {
   IfsRename(id: string, from: string, to: string): Promise<void>;
   IfsDelete(id: string, path: string, dir: boolean, recursive: boolean): Promise<void>;
   IfsDownload(id: string, remotes: string[], transfer: string): Promise<number>;
+  /** Asks for a folder of this computer to download into ('' when cancelled); IfsDownloadTo and IfsSaveText then take it. */
+  IfsPickFolder(): Promise<string>;
+  /** Copies remote paths into 'downloads', 'desktop' or a folder IfsPickFolder returned; what is there already keeps its name. */
+  IfsDownloadTo(id: string, remotes: string[], dest: string, transfer: string): Promise<IfsDownloaded>;
+  /** Writes text into such a folder under a free name; returns the path. */
+  IfsSaveText(dest: string, name: string, text: string): Promise<string>;
+  /** Opens something this run downloaded in the system's program for it; reveal (or anything that would run) shows it in its folder. */
+  IfsOpenLocal(path: string, reveal: boolean): Promise<void>;
   IfsUpload(id: string, remoteDir: string, paths: string[], replace: boolean, transfer: string): Promise<number>;
   IfsCancel(transfer: string): Promise<void>;
   IfsReadBytes(id: string, path: string, maxBytes: number): Promise<IfsBytes>;

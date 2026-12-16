@@ -41,11 +41,15 @@ type ifsState struct {
 	sessions  map[string]*ifsSession
 	cancelled map[string]bool
 	next      int
+	// picked: the folders of this computer the user chose to download into in this run.
+	// local: what this run downloaded (only these can be opened). See app_ifs_local.go.
+	picked map[string]bool
+	local  map[string]bool
 }
 
 func (a *App) ifs() *ifsState {
 	a.ifsOnce.Do(func() {
-		a.ifsSt = &ifsState{sessions: map[string]*ifsSession{}, cancelled: map[string]bool{}}
+		a.ifsSt = &ifsState{sessions: map[string]*ifsSession{}, cancelled: map[string]bool{}, picked: map[string]bool{}, local: map[string]bool{}}
 	})
 	return a.ifsSt
 }
@@ -441,6 +445,12 @@ func (a *App) IfsDownload(id string, remotes []string, transfer string) (int, er
 			}
 		}
 	}
+	return a.copyPlanned(c, files, dirs, transfer)
+}
+
+// copyPlanned makes the local folders and copies the planned files, telling the window how
+// far it is. Returns the number of files copied.
+func (a *App) copyPlanned(c *ifs.Client, files []plannedFile, dirs []string, transfer string) (int, error) {
 	for _, d := range dirs {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return 0, err

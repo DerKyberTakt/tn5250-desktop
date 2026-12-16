@@ -495,3 +495,89 @@ export function choiceDialog(title: string, lines: string[], buttons: string[]):
     (row.lastElementChild as HTMLButtonElement | null)?.focus();
   });
 }
+
+/** Where a download goes ('downloads', 'desktop', or a folder that was picked) and whether text is saved as UTF-8. */
+export interface DownloadChoice {
+  dest: string;
+  utf8: boolean;
+}
+
+/**
+ * Download... as ACS has it: the Downloads folder, the Desktop, or a location to specify
+ * (Browse asks the system for a folder), and "Save to UTF-8 text file". Resolves with the
+ * choice, or undefined when cancelled. `last` is what was chosen the time before.
+ */
+export function downloadDialog(what: string, pickFolder: () => Promise<string>, last?: DownloadChoice): Promise<DownloadChoice | undefined> {
+  return new Promise((resolve) => {
+    const dialog = el('dialog', 'modal download');
+    const form = el('form');
+    form.method = 'dialog';
+    form.append(head('Download', dialog), el('p', 'note', what));
+    const group = el('fieldset', 'radios');
+    group.append(el('legend', undefined, 'Save to'));
+    let folder = last && last.dest !== 'downloads' && last.dest !== 'desktop' ? last.dest : '';
+    const radio = (value: string, text: string): HTMLInputElement => {
+      const label = el('label', 'check');
+      const input = el('input');
+      input.type = 'radio';
+      input.name = 'download-dest';
+      input.value = value;
+      label.append(input, document.createTextNode(` ${text}`));
+      group.append(label);
+      return input;
+    };
+    const downloads = radio('downloads', 'Downloads folder');
+    const desktop = radio('desktop', 'Desktop');
+    const other = radio('other', 'Specify a location');
+    const row = el('div', 'browse');
+    const where = el('input');
+    where.type = 'text';
+    where.readOnly = true;
+    where.value = folder;
+    where.placeholder = 'No folder picked';
+    where.setAttribute('aria-label', 'Folder');
+    const browse = keyButton(
+      'Browse…',
+      'blue',
+      () => {
+        void pickFolder().then((dir) => {
+          if (!dir) return;
+          folder = dir;
+          where.value = dir;
+          other.checked = true;
+        });
+      },
+      'small',
+    );
+    row.append(where, browse);
+    group.append(row);
+    (last?.dest === 'desktop' ? desktop : folder ? other : downloads).checked = true;
+    const utf8Label = el('label', 'check');
+    const utf8 = el('input');
+    utf8.type = 'checkbox';
+    utf8.checked = !!last?.utf8;
+    utf8Label.append(utf8, document.createTextNode(' Save to UTF-8 text file'));
+    utf8Label.title = 'Reads each file in its code page (EBCDIC included) and writes it as UTF-8 text. Folders and files that are not text are copied as they are.';
+    const buttons = el('div', 'buttons');
+    buttons.append(keyButton('Cancel', 'grey', () => dialog.close(), 'cancel'), submitKey('Download'));
+    form.append(group, utf8Label, buttons);
+    dialog.append(form);
+    document.body.append(dialog);
+    let result: DownloadChoice | undefined;
+    form.onsubmit = (ev) => {
+      if (other.checked && !folder) {
+        // Nothing picked yet: Browse first, the dialog stays.
+        ev.preventDefault();
+        browse.click();
+        return;
+      }
+      result = { dest: desktop.checked ? 'desktop' : other.checked ? folder : 'downloads', utf8: utf8.checked };
+    };
+    dialog.onclose = () => {
+      dialog.remove();
+      resolve(result);
+    };
+    dialog.showModal();
+    (buttons.lastElementChild as HTMLButtonElement | null)?.focus();
+  });
+}

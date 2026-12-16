@@ -1081,6 +1081,40 @@ dialog.modal label.check {
   gap: 6px;
 }
 
+/* Download...: where to, as a group of choices; the folder picked sits under the last one. */
+dialog.modal.download {
+  width: min(460px, 92vw);
+}
+
+dialog.modal fieldset.radios {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 6px;
+}
+
+dialog.modal fieldset.radios legend {
+  padding: 0 6px;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+dialog.modal fieldset.radios .browse {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: 22px;
+}
+
+dialog.modal fieldset.radios .browse input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
 dialog.modal label.check input {
   display: inline-block;
   width: auto;
