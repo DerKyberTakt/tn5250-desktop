@@ -168,6 +168,22 @@ Help > Check for Updates (or the green ↓ button) installs the signed release o
 settings, saved sessions and passwords stay. A copy installed from the MSI is updated by
 rolling out the new MSI. Releases up to 0.3.6 were not signed.
 
+## Command line
+
+Another program, a script or a shortcut can say which session to bring up:
+
+```
+tn5250-terminal [--tls] [--new] [--demo] [--session=NAME | NAME | host[:port]]
+```
+
+- `--session=NAME` (or `--session NAME`, `/session=NAME`, or just `NAME`): the saved connection of that name, with its own settings. Upper and lower case are the same; put a name with blanks in quotes. A host that a saved connection has works the same.
+- `host[:port]` that no saved connection has: connect to it with the defaults. `--tls` asks for TLS (port 992 unless one is given).
+- A session of that connection that is already open comes to the front; `--new` opens another one.
+- `--demo` opens the built-in demo screen.
+- When the app is already running, the line goes to its window: nothing starts twice.
+
+Windows: `"%LOCALAPPDATA%\Programs\TN5250 Terminal\tn5250-terminal.exe" --session=NAME` (the folder the installer chose). macOS: `open -a "TN5250 Terminal" --args --session=NAME`. Linux: `tn5250-terminal --session=NAME`.
+
 ## Troubleshooting
 
 ### Sign-on fails with CPF1120, but the user ID and password are right

@@ -1,6 +1,7 @@
 import type { KeyAction } from '../shared/keymap';
 import type { WebviewToHost } from '../shared/protocol';
 import { resolveSettings, type TerminalSettings } from '../shared/settings';
+import { findLaunchSession, parseLaunchArgs } from './launchArgs';
 import type { SettingsToHost } from '../shared/settingsProtocol';
 import { settingsTarget } from '../shared/settingsTarget';
 import { brokerIsReady, errorText, goApp, onLaunchArgs, onRelay, relay, relayNow, wailsRuntime, type SqlConnectRequest, type SystemInfo, type UpdateInfo } from './bridge';
@@ -297,15 +298,34 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.openFromArgs(args);
   }
 
-  /** `tn5250-terminal [--tls] [--demo] host[:port]` opens that session. */
+  /**
+   * The command line (see launchArgs.ts): a saved connection by its name or host, or a host
+   * to connect to with the defaults. A session of it that is open comes to the front.
+   */
   private openFromArgs(args: string[]): void {
-    if (args.includes('--demo')) this.openDemo();
-    const tls = args.includes('--tls');
-    const hostArg = args.find((a) => !a.startsWith('-'));
-    if (!hostArg) return;
-    const target = parseHostInput(hostArg, tls ? 992 : this.store.readDefaults().port);
-    if (target) this.openSession(this.store.adHocSettings(target.host, target.port, tls || target.port === 992));
-    else this.notify(`Not a host name: ${hostArg}`);
+    const request = parseLaunchArgs(args);
+    if (request.demo) this.openDemo();
+    if (!request.target) return;
+    const saved = this.store.resolvedSessions();
+    const profile = saved[findLaunchSession(request.target, saved)];
+    if (profile) {
+      this.openOrShow(profile, request.fresh, (p) => p.name === profile.name && p.host === profile.host);
+      return;
+    }
+    const target = parseHostInput(request.target, request.tls ? 992 : this.store.readDefaults().port);
+    if (!target) {
+      this.notify(`No saved connection and not a host name: ${request.target}`);
+      return;
+    }
+    const adHoc = this.store.adHocSettings(target.host, target.port, request.tls || target.port === 992);
+    this.openOrShow(adHoc, request.fresh, (p) => p.host.toLowerCase() === target.host.toLowerCase() && p.port === target.port);
+  }
+
+  /** Brings the open session that `same` picks to the front, or opens `profile` (always with `fresh`). */
+  private openOrShow(profile: TerminalSettings, fresh: boolean, same: (open: TerminalSettings) => boolean): void {
+    const open = fresh ? undefined : this.entries.find((e) => e.kind === 'terminal' && !e.tab.isDemo && e.tab.profile !== undefined && same(e.tab.profile));
+    if (open) this.activate(open);
+    else this.openSession(profile);
   }
 
   // --- TabHost ---

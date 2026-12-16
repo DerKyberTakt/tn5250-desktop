@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.3.13 - unreleased
+- Command line: a saved connection can be named. `tn5250-terminal --session=NAME` (also `--session NAME`, the Windows spelling `/session=NAME`, or just `NAME`) opens the saved connection of that name with its own settings; a host that a saved connection has works the same, and any other host is connected to with the defaults, as before. A session of that connection that is already open comes to the front instead of a second one; `--new` opens another. Given to a second start of the app, the line goes to the window that is already running. Asked for by the author of another IBM i tool that wants to start a session from its own window. The options are in the README now.
 - Host code page 424 (Hebrew) is in the Host code page list, made from IBM's table like the other single-byte pages. Not done: text is shown in the order the host sends it (no right-to-left handling), there is no Hebrew keyboard layer, and no tester has used it yet.
 
 ## 0.3.12 - 2026-12-15
