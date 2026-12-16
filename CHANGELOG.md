@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.13 - unreleased
+- Host code page 424 (Hebrew) is in the Host code page list, made from IBM's table like the other single-byte pages. Not done: text is shown in the order the host sends it (no right-to-left handling), there is no Hebrew keyboard layer, and no tester has used it yet.
+
 ## 0.3.12 - 2026-12-15
 - Double-byte display (beta), Windows: the text being composed stays at the cursor. After a mouse click on the screen the input method composed in a window of the system's own at the top-left corner of the screen, with the candidate list under it, until the window was minimised and restored. A click took the keyboard focus off the terminal's text element and straight back, and the web view no longer composed in it after that. A press of any mouse button in the terminal now leaves the focus where it is. The same happened every time the window came back to the front (Alt+Tab, a click on another window and back, a click on the title bar): a moment after the window is active the text element now lets go of the keyboard focus and takes it again, and the composition is at the cursor.
 - Double-byte display (beta): grid lines stay when the host clears the screen. A program that writes its grid record first and then a record that clears the screen (Clear Unit) showed no lines at all: the terminal emptied the grid buffer with the screen. A display does not: the host clears the buffer with its own order (Draw/Erase Grid Lines with the clear flag, which it also sends when the program ends), and a change of the screen size empties it. Found by a tester whose screen showed its lines in IBM's clients; checked against an IBM i 7.5 host with a program that writes in that order.

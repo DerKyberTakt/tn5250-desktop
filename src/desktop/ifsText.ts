@@ -89,6 +89,7 @@ const EBCDIC_LABELS: Record<number, string> = {
   1149: 'EBCDIC 1149 (Iceland, euro)',
   1153: 'EBCDIC 1153 (Latin-2, euro)',
   290: 'EBCDIC 290 (Japanese Katakana, single-byte)',
+  424: 'EBCDIC 424 (Hebrew)',
   833: 'EBCDIC 833 (Korean, single-byte)',
   836: 'EBCDIC 836 (Simplified Chinese, single-byte)',
   838: 'EBCDIC 838 (Thai)',
