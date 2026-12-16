@@ -263,6 +263,8 @@ interface WailsRuntime {
   WindowToggleMaximise(): void;
   WindowClose(): void;
   WindowIsMaximised(): Promise<boolean>;
+  /** Prints the page through the system (on macOS the web view's own print call does nothing). */
+  WindowPrint(): void;
   /** Opens a URL in the default browser (the Go OpenURL is used for host-driven links). */
   OpenURL(url: string): void;
   Quit(): void;
@@ -292,6 +294,7 @@ const runtime: WailsRuntime = {
   WindowToggleMaximise: () => void Window.ToggleMaximise(),
   WindowClose: () => void Window.Close(),
   WindowIsMaximised: () => Window.IsMaximised(),
+  WindowPrint: () => void Window.Print(),
   OpenURL: (url) => void Browser.OpenURL(url),
   Quit: () => void Application.Quit(),
 };

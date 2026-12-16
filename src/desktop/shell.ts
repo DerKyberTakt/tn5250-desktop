@@ -3,6 +3,8 @@ import type { WebviewToHost } from '../shared/protocol';
 import { resolveSettings, type TerminalSettings } from '../shared/settings';
 import { findLaunchSession, parseLaunchArgs } from './launchArgs';
 import { TitleBar, chromeFromUrl } from './titleBar';
+import { normalisePrintSetup, printColumns, printCss, printDocument } from './printScreen';
+import { EDITOR_STYLE_NONCE } from './sqlEditor';
 import type { SettingsToHost } from '../shared/settingsProtocol';
 import { settingsTarget } from '../shared/settingsTarget';
 import { brokerIsReady, errorText, goApp, onLaunchArgs, onRelay, relay, relayNow, wailsRuntime, type SqlConnectRequest, type SystemInfo, type UpdateInfo } from './bridge';
@@ -142,6 +144,10 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   private toolbarItems: Array<{ button: HTMLButtonElement; enabled?: () => boolean; pressed?: () => boolean }> = [];
   private updateButton?: HTMLButtonElement;
   private titleBar?: TitleBar;
+  /** Who draws the window's frame and on which system (from the page's URL). */
+  private readonly chrome = chromeFromUrl(location.search);
+  /** The paper and the letters of the print that is going out (Print Screen). */
+  private printStyle?: HTMLStyleElement;
   private updateInfo?: UpdateInfo;
   private updating = false;
   private readonly sessionList = byId<HTMLUListElement>('sessions');
@@ -371,11 +377,47 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     }, 5000);
   }
 
+  /**
+   * Print Screen: the text of the screen through the system's print window, on the paper
+   * File > Print Screen Setup describes. A 132-column screen goes on a page on its side,
+   * in letters small enough to fit.
+   */
   printScreen(tab: TerminalTab): void {
     const text = tab.screenText();
     if (text === undefined) return;
-    byId<HTMLPreElement>('print-area').textContent = text;
-    window.print();
+    const setup = this.store.printSetup;
+    byId<HTMLPreElement>('print-area').textContent = printDocument(text, tab.title, setup, new Date());
+    if (!this.printStyle) {
+      this.printStyle = document.createElement('style');
+      this.printStyle.nonce = EDITOR_STYLE_NONCE;
+      document.head.append(this.printStyle);
+    }
+    this.printStyle.textContent = printCss(setup, printColumns(text));
+    try {
+      // The system's own call: on macOS the web view's print() does nothing.
+      wailsRuntime().WindowPrint();
+    } catch {
+      window.print();
+    }
+  }
+
+  /** File > Print Screen Setup: the paper of Print Screen, kept in the settings file. */
+  private async printSetupDialog(): Promise<void> {
+    const now = this.store.printSetup;
+    const values = await formDialog(
+      'Print Screen Setup',
+      [
+        { label: 'Size of the letters, in points', value: String(now.fontSize) },
+        { label: 'Margin on every side, in millimetres', value: String(now.margin) },
+        { label: 'Paper on its side (landscape)', checkbox: true, value: now.landscape ? 'true' : '' },
+        { label: 'First line with the session, the date and the time', checkbox: true, value: now.header ? 'true' : '' },
+      ],
+      'Save',
+      'A screen of 132 columns is always printed on its side, and a screen that would not fit the width of the paper is printed in smaller letters.',
+    );
+    if (!values) return;
+    await this.store.setPrintSetup(normalisePrintSetup({ fontSize: values[0], margin: values[1], landscape: values[2] === 'true', header: values[3] === 'true' }));
+    this.notify('Print Screen setup saved');
   }
 
   // --- sessions ---
@@ -1714,6 +1756,14 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
 
   /** Shortcuts that work while focus is in the shell (menus, sidebar), not inside a terminal. */
   private onShellKey(ev: KeyboardEvent): void {
+    // Ctrl+P (Cmd+P) with the focus outside a session: Print Screen of the session in front,
+    // never the browser engine's print of the whole window. Inside a session the key map has it.
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === 'p') {
+      ev.preventDefault();
+      const t = this.activeTerminal();
+      if (t && !t.isDemo) this.printScreen(t);
+      return;
+    }
     if (ev.key !== 'Escape') return;
     if (document.querySelector('.menu.open')) this.closeMenus();
     else if (this.logOpen) this.toggleLog(false);
@@ -1741,7 +1791,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
         // not running inside the app (tests)
       }
     };
-    this.titleBar = new TitleBar(byId<HTMLElement>('titlebar'), chromeFromUrl(location.search), {
+    this.titleBar = new TitleBar(byId<HTMLElement>('titlebar'), this.chrome, {
       minimise: () => call((rt) => rt.WindowMinimise()),
       toggleMaximise: () => call((rt) => rt.WindowToggleMaximise()),
       close: () => call((rt) => rt.WindowClose()),
@@ -1836,7 +1886,8 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   }
 
   private buildMenus(): void {
-    type Item = { label: string; run: () => void; enabled?: () => boolean; checked?: () => boolean } | '-';
+    type Item = { label: string; run: () => void; enabled?: () => boolean; checked?: () => boolean; hint?: string } | '-';
+    const printKey = this.chrome.os === 'darwin' ? '\u2318P' : 'Ctrl+P';
     const t = (): TerminalTab | undefined => this.activeTerminal();
     const live = (): boolean => !!t() && !t()?.isDemo;
     const press = (action: KeyAction) => (): void => t()?.press(action);
@@ -1850,7 +1901,8 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
           '-',
           { label: 'Settings…', run: () => this.openSettingsHere() },
           '-',
-          { label: 'Print Screen…', run: () => t() && this.printScreen(t() as TerminalTab), enabled: live },
+          { label: 'Print Screen…', hint: printKey, run: () => t() && this.printScreen(t() as TerminalTab), enabled: live },
+          { label: 'Print Screen Setup…', run: () => void this.printSetupDialog() },
           { label: 'Save Screen As…', run: () => void this.saveScreen(), enabled: live },
           { label: 'Save Trace…', run: () => void this.saveTrace(), enabled: live },
           { label: 'Save Diagnostic Report…', run: () => void this.saveDiagnosticReport() },
@@ -1970,6 +2022,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
             b.type = 'button';
             b.setAttribute('role', 'menuitem');
             b.append(el('span', undefined, item.label));
+            if (item.hint) b.append(el('span', 'hint', item.hint));
             b.disabled = item.enabled ? !item.enabled() : false;
             b.addEventListener('click', () => {
               this.closeMenus();

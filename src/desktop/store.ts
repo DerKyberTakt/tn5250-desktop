@@ -1,3 +1,4 @@
+import { PRINT_DEFAULTS, normalisePrintSetup, type PrintSetup } from './printScreen';
 import type { Credential } from './credentials';
 import {
   SETTINGS_DEFAULTS,
@@ -36,6 +37,8 @@ interface SettingsFile {
    * (frameFromSettings in windows.go).
    */
   windowFrame?: 'system';
+  /** File > Print Screen Setup: paper, margins and letters of Print Screen (printScreen.ts). */
+  printSetup?: PrintSetup;
   /** Host and user of the last IFS sign-on, to fill the dialog (the password is in the credential store). */
   ifsLast?: { host: string; user: string };
   /** Which USER@host passwords are saved in the credential store (names only, no passwords). */
@@ -82,6 +85,7 @@ export class Store {
       checkForUpdates: typeof parsed.checkForUpdates === 'boolean' ? parsed.checkForUpdates : undefined,
       appTheme: APP_THEMES.includes(parsed.appTheme as AppTheme) ? parsed.appTheme : undefined,
       windowFrame: parsed.windowFrame === 'system' ? 'system' : undefined,
+      printSetup: typeof parsed.printSetup === 'object' && parsed.printSetup ? normalisePrintSetup(parsed.printSetup) : undefined,
       credentials: Array.isArray(parsed.credentials)
         ? parsed.credentials.filter((c) => typeof c?.user === 'string' && typeof c?.host === 'string').map((c) => ({ user: c.user, host: c.host }))
         : undefined,
@@ -249,6 +253,15 @@ export class Store {
   async setWindowFrame(frame: 'app' | 'system'): Promise<void> {
     if (this.windowFrame === frame) return;
     this.file.windowFrame = frame === 'system' ? 'system' : undefined;
+    await this.persist();
+  }
+
+  get printSetup(): PrintSetup {
+    return this.file.printSetup ?? PRINT_DEFAULTS;
+  }
+
+  async setPrintSetup(setup: PrintSetup): Promise<void> {
+    this.file.printSetup = normalisePrintSetup(setup);
     await this.persist();
   }
 
