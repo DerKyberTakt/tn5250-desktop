@@ -163,3 +163,63 @@ describe('tab drag: live shuffle', () => {
     expect(host.ghost.hide).toHaveBeenCalled();
   });
 });
+
+describe('tab drag: a place in the window that takes the tab', () => {
+  /** The right half of an 800 px window takes a tab; the left half does not. */
+  function withZone() {
+    const s = setup();
+    const dropped: string[] = [];
+    s.host.dropZone = (item, at) => (at.x >= 400 ? { left: 400, top: 80, width: 400, height: 500, label: 'Split right', drop: () => dropped.push(item) } : undefined);
+    return { ...s, dropped };
+  }
+  const outline = (): HTMLElement | null => document.querySelector('.drop-zone');
+
+  it('outlines the place while the pointer is over it, says what happens there, and lands the tab on the drop', async () => {
+    const { host, buttons, fire, dropped } = withZone();
+    const b = buttons.get('B') as HTMLElement;
+    fire(b, 'pointerdown', 150, 55);
+    fire(b, 'pointermove', 150, 200);
+    expect(outline()).toBeNull();
+    fire(b, 'pointermove', 600, 300);
+    expect(outline()?.textContent).toBe('Split right');
+    expect([outline()?.style.left, outline()?.style.top, outline()?.style.width, outline()?.style.height]).toEqual(['400px', '80px', '400px', '500px']);
+    fire(b, 'pointerup', 600, 300);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(dropped).toEqual(['B']);
+    expect(host.onDetach).not.toHaveBeenCalled();
+    expect(outline()).toBeNull();
+  });
+
+  it('the outline goes when the pointer leaves the place; a drop elsewhere still makes a window of the tab', async () => {
+    const { host, buttons, fire, dropped } = withZone();
+    const b = buttons.get('B') as HTMLElement;
+    fire(b, 'pointerdown', 150, 55);
+    fire(b, 'pointermove', 600, 300);
+    expect(outline()).not.toBeNull();
+    fire(b, 'pointermove', 200, 300);
+    expect(outline()).toBeNull();
+    fire(b, 'pointerup', 200, 300);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(dropped).toEqual([]);
+    expect(host.onDetach).toHaveBeenCalled();
+  });
+
+  it('near the bar the tab is being put in order: no outline, even above a place', () => {
+    const { buttons, fire } = withZone();
+    const b = buttons.get('B') as HTMLElement;
+    fire(b, 'pointerdown', 150, 55);
+    fire(b, 'pointermove', 290, 60);
+    expect(outline()).toBeNull();
+  });
+
+  it('Escape takes the outline away with the drag', () => {
+    const { buttons, fire, dropped } = withZone();
+    const b = buttons.get('B') as HTMLElement;
+    fire(b, 'pointerdown', 150, 55);
+    fire(b, 'pointermove', 600, 300);
+    expect(outline()).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(outline()).toBeNull();
+    expect(dropped).toEqual([]);
+  });
+});

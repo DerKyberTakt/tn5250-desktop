@@ -93,6 +93,20 @@ export interface GhostHost {
   hide(): void;
 }
 
+/**
+ * A place in the window a dragged tab can be dropped on (the right half: a pane of its own;
+ * the left half for the pane's tab: back among the others), in client coordinates. It is
+ * outlined while the pointer is over it; drop() does it.
+ */
+export interface DropZone {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  label: string;
+  drop(): void;
+}
+
 export interface DragHost<T> {
   /** The tab bar; children are the tab buttons in order. */
   bar: HTMLElement;
@@ -110,6 +124,8 @@ export interface DragHost<T> {
   onReorder(item: T, to: number): void;
   onDetach(item: T, origin: Point, at: Point): void;
   onMerge(item: T, window: string, at: Point): void;
+  /** Where in this window the tab would land at this point, if anywhere (away from the bar). */
+  dropZone?(item: T, at: Point): DropZone | undefined;
   /** Water-drop rings at a client point: the pointer left or came back through the window edge. */
   splash?(p: Point, kind: 'leave' | 'enter'): void;
   ghost?: GhostHost;
@@ -129,6 +145,8 @@ export class TabDrag<T> {
   private ghost: HTMLElement | undefined;
   private free = false;
   private outside = false;
+  /** The outline of the place the tab would land on, while the pointer is over one. */
+  private zoneEl: HTMLElement | undefined;
   /** The dragged button's laid-out place; measured again after every live reorder. */
   private base: DOMRect | undefined;
   private readonly onKey = (ev: KeyboardEvent): void => {
@@ -201,6 +219,7 @@ export class TabDrag<T> {
     this.moveGhost(now);
     // Across the window edge: this page cannot draw there, a ghost window takes over.
     const inside = now.x >= 0 && now.y >= 0 && now.x < window.innerWidth && now.y < window.innerHeight;
+    this.showZone(!near && inside ? this.host.dropZone?.(p.item, now) : undefined);
     if (!inside && !this.outside) {
       this.outside = true;
       this.ghost?.classList.add('offscreen');
@@ -254,6 +273,14 @@ export class TabDrag<T> {
       const to = this.host.items().indexOf(item);
       this.release();
       this.host.onReorder(item, to);
+      return;
+    }
+    // On a place of this window that takes the tab (the half that becomes its pane): it lands there.
+    const inside = now.x >= 0 && now.y >= 0 && now.x < window.innerWidth && now.y < window.innerHeight;
+    const zone = inside ? this.host.dropZone?.(item, now) : undefined;
+    if (zone) {
+      this.release();
+      zone.drop();
       return;
     }
     if (!this.host.detachable(item)) {
@@ -310,8 +337,30 @@ export class TabDrag<T> {
       this.host.ghost?.hide();
     }
     if (!keepGhost) this.dropGhost(false);
+    this.showZone(undefined);
     this.press = undefined;
     this.dragging = false;
+  }
+
+  /** Outlines the place the tab would land on, with a word on what happens there; undefined takes the outline away. */
+  private showZone(zone: DropZone | undefined): void {
+    if (!zone) {
+      this.zoneEl?.remove();
+      this.zoneEl = undefined;
+      return;
+    }
+    if (!this.zoneEl) {
+      this.zoneEl = document.createElement('div');
+      this.zoneEl.className = 'drop-zone';
+      this.zoneEl.append(document.createElement('span'));
+      document.body.append(this.zoneEl);
+    }
+    const s = this.zoneEl.style;
+    s.left = `${Math.round(zone.left)}px`;
+    s.top = `${Math.round(zone.top)}px`;
+    s.width = `${Math.round(zone.width)}px`;
+    s.height = `${Math.round(zone.height)}px`;
+    (this.zoneEl.firstElementChild as HTMLElement).textContent = zone.label;
   }
 
   private targetIndex(x: number): number {

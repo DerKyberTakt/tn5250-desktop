@@ -800,6 +800,56 @@ input {
   background: #000;
 }
 
+/* A tab dragged over the window: the half it would land on, outlined, with a word on what happens there. */
+.drop-zone {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--tab-accent) 16%, transparent);
+  border: 2px solid var(--tab-accent);
+  border-radius: 8px;
+  transition: left 0.12s ease, top 0.12s ease, width 0.12s ease, height 0.12s ease;
+  animation: drop-zone-in 0.12s ease;
+}
+
+.drop-zone span {
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--tab-accent);
+  border-radius: 999px;
+}
+
+@keyframes drop-zone-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop-zone {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* A tool in the pane: its picture keeps the size it has in the strip. */
+#pane-tabs .tab.tooltab .tool-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+#pane-tabs .tab.tooltab .tool-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
 /* The split key on a session tab shows on hover; on the pane's tab it is the way back. */
 .tab .split {
   display: inline-flex;

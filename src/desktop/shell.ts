@@ -21,7 +21,7 @@ import { Store, type AppTheme } from './store';
 import { MAIN_WINDOW, windowNameFromUrl, type RegistryEntry, type ToWindow, type ToolState } from './relay';
 import { TerminalTab, type TabHost } from './remoteTab';
 import { buildTree, tabsBadge } from './sessionTree';
-import { TabDrag, reorderWithin, type DragHost, type Point } from './tabDrag';
+import { TabDrag, reorderWithin, type DragHost, type Point, type DropZone } from './tabDrag';
 import { backTarget } from './backBar';
 import { ACS_EMULATOR_DIR, HOD_FILTERS, credentialsToDrop, importMessage, importRows, mergeImported, nothingImported, readProfiles, unreadableNote, type FoundSession } from './importConnections';
 import { watchRecording, MacroRecorder, describeStep, macrosFromJson, macrosToJson, mergeMacros, newMacroId, runMacro, type Macro, type MacroTarget } from '../shared/macros';
@@ -85,7 +85,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   private readonly drag = new TabDrag<Entry>(this.dragHost(byId<HTMLDivElement>('tabbar'), (e) => e.kind === 'terminal' && e !== this.split));
   /** The session shown in the pane right of the others (View/Window > Split Right); its tab sits above that pane. */
   private split: Entry | undefined;
-  private readonly toolDrag = new TabDrag<Entry>(this.dragHost(byId<HTMLDivElement>('toolstrip'), (e) => e.kind !== 'terminal'));
+  private readonly toolDrag = new TabDrag<Entry>(this.dragHost(byId<HTMLDivElement>('toolstrip'), (e) => e.kind !== 'terminal' && e !== this.split));
 
   private dragHost(bar: HTMLDivElement, inBar: (e: Entry) => boolean): DragHost<Entry> {
     return {
@@ -99,6 +99,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     onReorder: (e, to) => this.reorderTab(e, to),
     onDetach: (e, origin) => void this.detachTab(e, origin),
     onMerge: (e, window, at) => void this.mergeTab(e, window, at),
+    dropZone: (e, at) => this.dropZone(e, at),
     splash: (p, kind) => this.splash(p, kind),
     ghost: {
       prepare: () => void goApp().GhostPrepare().catch(() => undefined),
@@ -804,9 +805,33 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
 
   // --- split view ---
 
-  /** Shows a session in a pane of its own right of the others; the pane holds one session, its tab above it. */
+  /** A tab that can stand in the pane on the right: a session, the IFS, Run SQL Scripts, a viewer. With one tab there is nothing to stand beside. */
+  private canSplit(entry: Entry | undefined): entry is Entry {
+    return !!entry && entry.kind !== 'settings' && entry !== this.split && this.entries.length > 1;
+  }
+
+  /**
+   * Where a dragged tab would land in this window: on the right half it gets the pane there
+   * (beside what is in front); the pane's own tab on the left half goes back among the others.
+   */
+  private dropZone(entry: Entry, at: Point): DropZone | undefined {
+    const main = this.frames.getBoundingClientRect();
+    const pane = this.pane2.hidden ? undefined : this.pane2.getBoundingClientRect();
+    const right = pane ? pane.right : main.right;
+    if (at.y < main.top || at.y > main.bottom || at.x < main.left || at.x > right) return undefined;
+    const middle = pane ? pane.left : main.left + (right - main.left) / 2;
+    if (entry === this.split) {
+      if (at.x >= middle) return undefined;
+      return { left: main.left, top: main.top, width: middle - main.left, height: main.height, label: 'Back among the tabs', drop: () => this.unsplit() };
+    }
+    if (at.x < middle || !this.canSplit(entry)) return undefined;
+    const label = this.split ? `In the pane, in place of ${this.split.tab.title}` : 'Split right';
+    return { left: middle, top: main.top, width: right - middle, height: main.height, label, drop: () => this.splitRight(entry) };
+  }
+
+  /** Shows a tab in a pane of its own right of the others; the pane holds one tab, its tab key above it. */
   private splitRight(entry: Entry): void {
-    if (entry.kind !== 'terminal') return;
+    if (entry.kind === 'settings') return;
     if (this.split === entry) return;
     if (this.split) this.unsplit(false);
     this.split = entry;
@@ -820,7 +845,9 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.paneTabs.hidden = false;
     this.syncPaneTabs();
     if (this.active === entry) {
-      const other = this.entries.find((e) => e !== entry);
+      // What stays on the left: the session last in front, else whatever else is open.
+      const session = this.lastSession && this.lastSession !== entry && this.entries.includes(this.lastSession) ? this.lastSession : undefined;
+      const other = session ?? this.entries.find((e) => e !== entry);
       if (other) this.activate(other);
       else this.active = undefined;
     }
@@ -835,9 +862,9 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     if (!entry) return;
     this.split = undefined;
     entry.button.classList.remove('in-pane');
-    this.tabbar.append(entry.button);
-    // Keep the bar in the entries' order.
-    for (const e of this.entries) if (e.kind === 'terminal') this.tabbar.append(e.button);
+    // Back into its bar (sessions in the tab bar, tools in the strip), in the entries' order.
+    const bar = entry.kind === 'terminal' ? this.tabbar : this.toolstrip;
+    for (const e of this.entries) if ((e.kind === 'terminal') === (entry.kind === 'terminal')) bar.append(e.button);
     this.frames.append(entry.tab.frame);
     this.pane2.hidden = true;
     this.paneSplit.hidden = true;
@@ -946,11 +973,11 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     close.addEventListener('mousedown', (ev) => ev.stopPropagation());
     close.addEventListener('click', () => void this.close(entry));
     b.append(label);
-    if (entry.kind === 'terminal') {
+    if (entry.kind !== 'settings') {
       const inPane = entry === this.split;
       const split = el('button', 'split');
       split.type = 'button';
-      split.title = inPane ? 'Back among the tabs (unsplit)' : 'Show in a pane on the right (split)';
+      split.title = inPane ? 'Back among the tabs (unsplit)' : 'Show in a pane on the right (split); or drag the tab onto the right half of the window';
       split.innerHTML = ICONS[inPane ? 'unsplit' : 'split'];
       split.addEventListener('mousedown', (ev) => ev.stopPropagation());
       split.addEventListener('click', () => (inPane ? this.unsplit() : this.splitRight(entry)));
@@ -1065,7 +1092,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     const sessions = this.entries.filter((e) => e.kind === 'terminal' && e !== this.split).length;
     this.tabbar.hidden = sessions === 0 || (sessions < 2 && windows.size < 2 && !this.split);
     this.tabrow.hidden = this.tabbar.hidden && this.paneTabs.hidden;
-    this.toolstrip.classList.toggle('has-tools', sessions < this.entries.length);
+    this.toolstrip.classList.toggle('has-tools', this.entries.some((e) => e.kind !== 'terminal' && e !== this.split));
     // One session has no tab: a tool page in front of it gets a bar that leads back.
     this.backEntry = backTarget({
       tabBarHidden: this.tabbar.hidden,
@@ -2060,7 +2087,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
           { label: 'Duplicate Session', run: () => this.duplicate(), enabled: live },
           { label: 'Close Tab', run: () => this.active && void this.close(this.active), enabled: () => !!this.active },
           '-',
-          { label: 'Split Right', run: () => this.active && this.splitRight(this.active), enabled: () => this.active?.kind === 'terminal' && this.entries.filter((e) => e.kind === 'terminal').length > 1 },
+          { label: 'Split Right', run: () => this.active && this.splitRight(this.active), enabled: () => this.canSplit(this.active) },
           { label: 'Unsplit', run: () => this.unsplit(), enabled: () => !!this.split },
           '-',
           { label: 'New Window', run: () => void this.newWindow().catch((err: unknown) => this.notify(`Could not open a window: ${errorText(err)}`)) },
