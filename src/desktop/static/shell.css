@@ -1016,12 +1016,18 @@ dialog.modal select {
   border-radius: 3px;
 }
 
+/* A list scrolls up and down only. A key at the end of a row moves right and down under the
+   pointer; with sideways scrolling allowed that made the list wider than its box, a scroll bar
+   came up under it, the rows moved, the pointer was off the key, and it all sprang back: the
+   dialog shook for as long as the pointer rested on the key's edge. The padding is the room the
+   key and its shadow need, so nothing of them is cut. */
 dialog.modal .list-rows {
   list-style: none;
   margin: 0 0 12px;
-  padding: 0;
+  padding: 0 6px 0 0;
   max-height: 320px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 dialog.modal .list-rows li {

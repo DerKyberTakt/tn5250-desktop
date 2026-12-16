@@ -164,3 +164,11 @@
     transition: none;
   }
 }
+
+/* The list of connections and the page scroll up and down only: a key that moves to the right
+   under the pointer must not make them wider than their box (a scroll bar came up, the page
+   moved, and the key flickered). */
+.nav,
+.main {
+  overflow-x: hidden;
+}
