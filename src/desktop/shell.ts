@@ -1869,16 +1869,15 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       if (!still) this.sidebar.classList.add('sliding-in');
     } else if (!this.sidebar.hidden && !still && typeof this.sidebar.getAnimations === 'function') {
       this.sidebar.classList.add('sliding-out');
-      this.sidebar.addEventListener(
-        'animationend',
-        () => {
-          if (!this.sidebar.classList.contains('sliding-out')) return;
-          this.sidebar.classList.remove('sliding-out');
-          this.sidebar.hidden = true;
-          this.updateToolbar();
-        },
-        { once: true },
-      );
+      const gone = (): void => {
+        if (!this.sidebar.classList.contains('sliding-out')) return;
+        this.sidebar.classList.remove('sliding-out');
+        this.sidebar.hidden = true;
+        this.updateToolbar();
+      };
+      this.sidebar.addEventListener('animationend', gone, { once: true });
+      // The end of the move is not left to the animation alone: a page that never plays it must not keep the panel.
+      setTimeout(gone, 300);
       this.focusActive();
       this.updateToolbar();
       return;
