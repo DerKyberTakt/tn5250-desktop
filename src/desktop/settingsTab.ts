@@ -1,3 +1,4 @@
+import { changedSettings, defaultsFromSession } from './defaultsFrom';
 import { importKmp } from '../shared/kmpImport';
 import { COLOR_KEYS, copySessionAt, describeChange, reloadPlan, resolveSettings, type TerminalSettings } from '../shared/settings';
 import type { HostToSettings, SettingsToHost } from '../shared/settingsProtocol';
@@ -100,6 +101,32 @@ export class SettingsTab {
     return { name: s?.name ?? s?.host ?? '', host: s?.host ?? '', user: resolved.signonUser };
   }
 
+  /**
+   * The first connection that was given a look of its own and saved, while the Defaults page
+   * is still as it came: ask once whether new connections should start like it.
+   */
+  private async offerDefaults(index: number): Promise<void> {
+    const store = this.host.store;
+    if (store.defaultsOffered || store.hasOwnDefaults) return;
+    const entry = store.readSessions()[index];
+    if (!entry) return;
+    const defaults = store.readDefaults();
+    const session = resolveSettings(defaults, entry);
+    const changes = changedSettings(defaults, defaultsFromSession(defaults, session));
+    // Nothing of its own yet (only where it goes): the question waits for a later save.
+    if (!changes.length) return;
+    await store.setDefaultsOffered();
+    const yes = await confirmDialog(
+      'Defaults for new connections',
+      `Save the look and behaviour of "${session.name || session.host}" as your defaults for new connections (colours, font, keyboard, the enhanced interface and the rest: ${changes.length} setting${changes.length === 1 ? '' : 's'})? The host, the sign-on, the device name and the code page stay with this connection. File > Defaults from a Connection does this again at any time.`,
+      'Save as defaults',
+    );
+    if (!yes) return;
+    await store.adoptDefaultsFrom(index);
+    this.push();
+    this.host.notify('Saved as the defaults for new connections');
+  }
+
   async handle(msg: SettingsToHost): Promise<void> {
     const store = this.host.store;
     const app = goApp();
@@ -135,6 +162,7 @@ export class SettingsTab {
           this.push();
           if (reload) for (const { tab, profile } of plan) tab.reload(profile);
           this.host.notify(reload ? 'Settings saved, tabs reloaded' : plan.length ? 'Settings applied' : 'Settings saved');
+          if (msg.target >= 0) await this.offerDefaults(msg.target);
           break;
         }
         case 'select': {

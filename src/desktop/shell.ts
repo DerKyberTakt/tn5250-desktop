@@ -10,7 +10,7 @@ import { settingsTarget } from '../shared/settingsTarget';
 import { brokerIsReady, errorText, goApp, onLaunchArgs, onRelay, relay, relayNow, wailsRuntime, type SqlConnectRequest, type SystemInfo, type UpdateInfo } from './bridge';
 import { Credentials } from './credentials';
 import { buildDiagnosticReport, PRIVACY_SENTENCE, reportFileName } from './diagnosticReport';
-import { checkListDialog, choiceDialog, confirmDialog, formDialog, iconListDialog, listDialog, messageDialog, promptDialog, updateDialog } from './dialogs';
+import { checkListDialog, choiceDialog, confirmDialog, formDialog, iconListDialog, keyButton, listDialog, messageDialog, promptDialog, updateDialog } from './dialogs';
 import { ICONS, type IconName } from './icons';
 import { placeAround, play, reducedMotion, snapshot } from './flip';
 import { IfsTab, type IfsHost } from './ifsTab';
@@ -1428,25 +1428,74 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     if (next === 'Open Settings' && first !== undefined) this.openSettings(first);
   }
 
-  private async newConnection(): Promise<void> {
+  /** first: no connection is saved yet, so this one is kept under the name given, or under its host. */
+  private async newConnection(first = false): Promise<void> {
     const d = this.store.readDefaults();
-    const values = await formDialog('New connection', [
-      { label: 'Host (host or host:port)', placeholder: 'myibmi.example.com' },
-      { label: 'Session name (optional, saves the session)' },
-    ], 'Connect');
+    const values = await formDialog(
+      first ? 'Create your first connection' : 'New connection',
+      [
+        { label: 'Host (host or host:port)', placeholder: 'myibmi.example.com' },
+        { label: first ? 'Name (as it shows in the list; the host when empty)' : 'Session name (optional, saves the session)' },
+      ],
+      'Connect',
+      first ? 'It is saved under Saved sessions. Colours, keys and everything else are in Settings, per connection.' : undefined,
+    );
     if (!values) return;
-    const [hostText = '', name = ''] = values;
+    const [hostText = ''] = values;
+    let name = values[1] ?? '';
     const target = parseHostInput(hostText, d.port);
     if (!target) {
       this.notify('Enter a host name or host:port');
       return;
     }
+    if (first && !name.trim()) name = target.host;
     const profile = this.store.adHocSettings(target.host, target.port, target.port === 992 || d.tls);
     if (name.trim()) {
       profile.name = name.trim();
       await this.store.saveSession(-1, profile);
     }
     this.openSession(profile);
+  }
+
+  /**
+   * What the window says while no tab is open: with no connection saved, how to make the
+   * first one; otherwise the ways to connect.
+   */
+  private renderEmpty(noneSaved: boolean): void {
+    const actions = byId<HTMLDivElement>('empty-actions');
+    if (actions.dataset.state === String(noneSaved)) return;
+    actions.dataset.state = String(noneSaved);
+    byId<HTMLElement>('empty-title').textContent = noneSaved ? 'Create your first connection' : APP_NAME;
+    const text = byId<HTMLElement>('empty-text');
+    if (noneSaved) text.textContent = 'A host name is all it takes. The connection is saved, and its colours, keys and the rest are yours to set afterwards.';
+    else text.innerHTML = 'Connect to an IBM i: type a host in <b>Quick connect</b>, double-click a saved session, or add one with <b>+</b>.';
+    actions.replaceChildren(
+      keyButton('New connection…', 'green', () => void this.newConnection(noneSaved), 'primary'),
+      keyButton('Demo screen', 'grey', () => this.openDemo()),
+    );
+  }
+
+  /** File > Defaults from a Connection: the look and behaviour of a saved connection become the defaults. */
+  private async defaultsFromConnection(): Promise<void> {
+    const defaults = this.store.readDefaults();
+    const sessions = this.store.readSessions().map((s) => resolveSettings(defaults, s));
+    if (!sessions.length) {
+      this.notify('No connection is saved yet');
+      return;
+    }
+    const pick = await listDialog(
+      'Defaults from a Connection',
+      'Its colours, font, keyboard, enhanced interface and the rest become the defaults for new connections. The host, the sign-on, the device name and the code page stay with it. A connection that does not set these itself follows the new defaults.',
+      sessions.map((s) => s.name || s.host || '(no host)'),
+      ['Use'],
+      [],
+      '',
+    );
+    if (!pick || pick.row < 0) return;
+    const changed = await this.store.adoptDefaultsFrom(pick.row);
+    await this.store.setDefaultsOffered();
+    this.renderSessions();
+    this.notify(changed.length ? `Defaults taken from ${sessions[pick.row]?.name || sessions[pick.row]?.host}: ${changed.length} setting${changed.length === 1 ? '' : 's'}` : 'That connection sets nothing of its own: the defaults stay as they are');
   }
 
   private quickConnect(): void {
@@ -1485,8 +1534,12 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     // One tree so open tabs of the administrator's sessions group under them too.
     const tree = buildTree([...sessions, ...managed], this.registry);
     this.sessionList.replaceChildren();
+    this.renderEmpty(sessions.length + managed.length === 0);
     if (!sessions.length && !managed.length && !tree.others.length) {
-      this.sessionList.append(el('li', 'none', 'No saved sessions'));
+      const first = el('li', 'none first', 'Create your first connection');
+      first.title = 'No connection is saved yet: click to make one';
+      first.addEventListener('click', () => void this.newConnection(true));
+      this.sessionList.append(first);
       return;
     }
     for (const row of tree.rows.filter((r) => r.index < sessions.length)) {
@@ -1781,7 +1834,30 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
 
   /** Shows or hides the connections panel (quick connect and saved sessions). */
   private toggleConnections(show = this.sidebar.hidden): void {
-    this.sidebar.hidden = !show;
+    // It slides in from the edge, and out again before it goes (shell.css; one short move, on the press only).
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    this.sidebar.classList.remove('sliding-in', 'sliding-out');
+    if (show) {
+      this.sidebar.hidden = false;
+      if (!still) this.sidebar.classList.add('sliding-in');
+    } else if (!this.sidebar.hidden && !still && typeof this.sidebar.getAnimations === 'function') {
+      this.sidebar.classList.add('sliding-out');
+      this.sidebar.addEventListener(
+        'animationend',
+        () => {
+          if (!this.sidebar.classList.contains('sliding-out')) return;
+          this.sidebar.classList.remove('sliding-out');
+          this.sidebar.hidden = true;
+          this.updateToolbar();
+        },
+        { once: true },
+      );
+      this.focusActive();
+      this.updateToolbar();
+      return;
+    } else {
+      this.sidebar.hidden = true;
+    }
     if (show) byId<HTMLInputElement>('quick-host').focus();
     else this.focusActive();
     this.updateToolbar();
@@ -1908,6 +1984,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
           { label: 'Connect to Previous', run: () => this.connectPrevious(), enabled: () => !!this.store.lastSession },
           '-',
           { label: 'Settings…', run: () => this.openSettingsHere() },
+          { label: 'Defaults from a Connection…', run: () => void this.defaultsFromConnection(), enabled: () => this.store.readSessions().length > 0 },
           '-',
           { label: 'Print Screen…', hint: printKey, run: () => t() && this.printScreen(t() as TerminalTab), enabled: live },
           { label: 'Print Screen Setup…', run: () => void this.printSetupDialog() },

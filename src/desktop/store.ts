@@ -1,3 +1,4 @@
+import { changedSettings, defaultsFromSession } from './defaultsFrom';
 import { PRINT_DEFAULTS, normalisePrintSetup, type PrintSetup } from './printScreen';
 import type { Credential } from './credentials';
 import {
@@ -39,6 +40,8 @@ interface SettingsFile {
   windowFrame?: 'system';
   /** File > Print Screen Setup: paper, margins and letters of Print Screen (printScreen.ts). */
   printSetup?: PrintSetup;
+  /** The question "use this connection's look as your defaults?" was put once; it is not put again. */
+  defaultsOffered?: boolean;
   /** Host and user of the last IFS sign-on, to fill the dialog (the password is in the credential store). */
   ifsLast?: { host: string; user: string };
   /** Which USER@host passwords are saved in the credential store (names only, no passwords). */
@@ -85,6 +88,7 @@ export class Store {
       checkForUpdates: typeof parsed.checkForUpdates === 'boolean' ? parsed.checkForUpdates : undefined,
       appTheme: APP_THEMES.includes(parsed.appTheme as AppTheme) ? parsed.appTheme : undefined,
       windowFrame: parsed.windowFrame === 'system' ? 'system' : undefined,
+      defaultsOffered: parsed.defaultsOffered === true ? true : undefined,
       printSetup: typeof parsed.printSetup === 'object' && parsed.printSetup ? normalisePrintSetup(parsed.printSetup) : undefined,
       credentials: Array.isArray(parsed.credentials)
         ? parsed.credentials.filter((c) => typeof c?.user === 'string' && typeof c?.host === 'string').map((c) => ({ user: c.user, host: c.host }))
@@ -210,6 +214,40 @@ export class Store {
   async removeSessionAt(index: number): Promise<void> {
     this.file.sessions.splice(index, 1);
     await this.persist();
+  }
+
+  /** The user has defaults of their own (anything on the Defaults page that differs from the base). */
+  get hasOwnDefaults(): boolean {
+    return Object.keys(this.file.defaults).length > 0;
+  }
+
+  get defaultsOffered(): boolean {
+    return this.file.defaultsOffered === true;
+  }
+
+  async setDefaultsOffered(): Promise<void> {
+    if (this.file.defaultsOffered) return;
+    this.file.defaultsOffered = true;
+    await this.persist();
+  }
+
+  /**
+   * Makes the look and behaviour of a saved connection the defaults (defaultsFrom.ts says
+   * what stays with the connection). Every connection keeps what it sets itself; what it
+   * leaves to the defaults follows the new ones. Returns the names of the settings changed.
+   */
+  async adoptDefaultsFrom(index: number): Promise<string[]> {
+    const entry = this.file.sessions[index];
+    if (!entry) return [];
+    const before = this.readDefaults();
+    const session = resolveSettings(before, entry);
+    const next = defaultsFromSession(before, session);
+    const changed = changedSettings(before, next);
+    if (!changed.length) return [];
+    await this.writeDefaults(next);
+    // The connection says the same as before; stored against the new defaults it needs fewer words.
+    await this.saveSession(index, session);
+    return changed;
   }
 
   /** Settings for an ad-hoc connection: the defaults with a host and port. */

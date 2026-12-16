@@ -156,3 +156,59 @@ describe('Store with a managed file', () => {
     expect(store.managedSessions().map((s) => s.name)).toEqual(['Prod']);
   });
 });
+
+describe('defaults taken from a connection', () => {
+  beforeEach(() => {
+    saved = [];
+    managedText = undefined;
+    install();
+  });
+
+  it('the look of the connection becomes the defaults; the connection keeps where it goes and says the rest no more', async () => {
+    userText = JSON.stringify({
+      version: 1,
+      defaults: {},
+      sessions: [
+        { name: 'Production', host: 'ibmi.example.com', signonUser: 'JSMITH', colorGreen: '#33ff66', fontSize: 18 },
+        { name: 'Development', host: 'dev.example.com', fontSize: 12 },
+      ],
+    });
+    const store = new Store();
+    await store.load();
+    expect(store.hasOwnDefaults).toBe(false);
+    const changed = await store.adoptDefaultsFrom(0);
+    expect(changed.sort()).toEqual(['colorGreen', 'fontSize']);
+    const file = lastSaved();
+    expect(file.defaults).toEqual({ colorGreen: '#33ff66', fontSize: 18 });
+    // Production says only what is its own now.
+    expect(file.sessions[0]).toEqual({ name: 'Production', host: 'ibmi.example.com', signonUser: 'JSMITH' });
+    // Development keeps the size it set itself and follows the new colour.
+    expect(file.sessions[1]).toEqual({ name: 'Development', host: 'dev.example.com', fontSize: 12 });
+    const [prod, dev] = store.resolvedSessions();
+    expect([prod?.colorGreen, prod?.fontSize, prod?.signonUser]).toEqual(['#33ff66', 18, 'JSMITH']);
+    expect([dev?.colorGreen, dev?.fontSize]).toEqual(['#33ff66', 12]);
+    expect(store.readDefaults().signonUser).toBe('');
+    expect(store.hasOwnDefaults).toBe(true);
+  });
+
+  it('a connection that sets nothing of its own changes nothing', async () => {
+    userText = JSON.stringify({ version: 1, defaults: {}, sessions: [{ name: 'Production', host: 'ibmi.example.com' }] });
+    const store = new Store();
+    await store.load();
+    expect(await store.adoptDefaultsFrom(0)).toEqual([]);
+    expect(saved).toEqual([]);
+    expect(await store.adoptDefaultsFrom(7)).toEqual([]);
+  });
+
+  it('remembers that the question was put', async () => {
+    userText = JSON.stringify({ version: 1, defaults: {}, sessions: [] });
+    const store = new Store();
+    await store.load();
+    expect(store.defaultsOffered).toBe(false);
+    await store.setDefaultsOffered();
+    expect(store.defaultsOffered).toBe(true);
+    const again = new Store();
+    await again.load();
+    expect(again.defaultsOffered).toBe(true);
+  });
+});

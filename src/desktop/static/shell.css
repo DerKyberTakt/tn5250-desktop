@@ -854,6 +854,69 @@ input {
   display: none;
 }
 
+#empty p {
+  max-width: 46ch;
+  margin: 0;
+  line-height: 1.5;
+  opacity: 0.85;
+}
+
+#empty-actions {
+  display: flex;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+/* No connection saved yet: the list says what to do, as a row that can be pressed. */
+#sessions .none.first {
+  padding: 8px 10px;
+  font-style: normal;
+  text-align: center;
+  border: 1px dashed var(--chrome-border);
+  border-radius: 6px;
+  opacity: 0.9;
+  cursor: pointer;
+}
+
+#sessions .none.first:hover {
+  border-color: var(--tab-accent);
+  background: var(--chrome-hover);
+  opacity: 1;
+}
+
+/* The Connections panel slides in from the edge and out again (one short move on the press). */
+#sidebar.sliding-in {
+  animation: sidebar-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+#sidebar.sliding-out {
+  animation: sidebar-out 0.16s ease-in forwards;
+}
+
+@keyframes sidebar-in {
+  from {
+    margin-left: -242px;
+    opacity: 0;
+  }
+
+  to {
+    margin-left: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes sidebar-out {
+  from {
+    margin-left: 0;
+    opacity: 1;
+  }
+
+  to {
+    margin-left: -242px;
+    opacity: 0;
+  }
+}
+
 /* --- session log: grows up out of the status bar, minimises back into it --- */
 #logpane {
   flex: none;
