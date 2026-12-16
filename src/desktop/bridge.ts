@@ -66,6 +66,10 @@ export interface SqlConnInfo {
   job?: string;
   ccsid?: number;
   warnings?: SqlMessage[];
+  /** The relational database name of the host, and the job's schema and path at sign-on. */
+  database?: string;
+  schema?: string;
+  path?: string;
 }
 
 export interface SqlResult {

@@ -7,17 +7,19 @@
  * and user themes flow through. CodeMirror injects its own style sheets; the page's
  * CSP allows them through EDITOR_STYLE_NONCE (static/index.html).
  */
-import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
+import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionSource } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { HighlightStyle, bracketMatching, indentUnit, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { EditorState, Prec, RangeSetBuilder, StateEffect, StateField, type Extension } from '@codemirror/state';
+import { EditorState, Prec, RangeSetBuilder, StateEffect, StateField, type Extension, type RangeSet } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
+  GutterMarker,
   MatchDecorator,
   ViewPlugin,
   drawSelection,
+  gutter,
   highlightActiveLine,
   highlightActiveLineGutter,
   keymap,
@@ -30,6 +32,7 @@ import type { Tree } from '@lezer/common';
 import { highlightTree, tagHighlighter, tags as t } from '@lezer/highlight';
 import { clLanguage, shellLanguage } from './langModes';
 import { SERVICE_REFERENCE, db2iLanguage } from './sqlDialect';
+import { asksForHelp, statementMarks, type StatementMark } from './sqlScript';
 
 /** The nonce the page's Content-Security-Policy grants to the editor's style sheets. */
 export const EDITOR_STYLE_NONCE = 'tn5250-editor';
@@ -39,7 +42,33 @@ export interface SqlEditorOptions {
   /** The document changed (typing, paste, undo, setScript). */
   onChange?: () => void;
   /** Shortcuts the tab owns: Ctrl+R, Ctrl+Shift+R, Ctrl+Alt+R, Ctrl+S (Cmd on macOS). */
-  keys?: Partial<Record<'run' | 'runAll' | 'save', () => void>>;
+  /** help: Enter on a line that says /help (the line is taken out again; the examples are the answer). */
+  keys?: Partial<Record<'run' | 'runAll' | 'save' | 'newScript' | 'help', () => void>>;
+  /** The cursor moved or the document changed: for the status line (Lines, Ln, Col). */
+  onCursor?: (at: EditorPosition) => void;
+}
+
+/**
+ * One script as the editor holds it: its text, its selection and its undo history. A tab
+ * with several scripts keeps one of these for each and shows one at a time.
+ */
+export type EditorDocument = EditorState;
+
+export function documentText(doc: EditorDocument): string {
+  return doc.doc.toString();
+}
+
+/** The size of the document and where the cursor is, counted from 1. */
+export interface EditorPosition {
+  lines: number;
+  line: number;
+  col: number;
+}
+
+function positionOf(state: EditorState): EditorPosition {
+  const head = state.selection.main.head;
+  const line = state.doc.lineAt(head);
+  return { lines: state.doc.lines, line: line.number, col: head - line.from + 1 };
 }
 
 /** Syntax colours by token kind, for every language the app edits; the variables are defined in sql.css. */
@@ -228,6 +257,69 @@ const serviceReferencesPlugin = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
+/**
+ * The first column of the editor, left of the line numbers: on the line a statement starts
+ * on, what it is. SQL goes to the database server, CL is run as a command, QSH is a shell
+ * line; the three are told apart by the text (runKind.ts), and this column shows how a line
+ * was read before it is run.
+ */
+class KindMarker extends GutterMarker {
+  constructor(readonly kind: StatementMark) {
+    super();
+  }
+
+  override eq(other: GutterMarker): boolean {
+    return other instanceof KindMarker && other.kind === this.kind;
+  }
+
+  override toDOM(): Node {
+    const mark = document.createElement('span');
+    mark.className = `sq-kind sq-kind-${this.kind}`;
+    mark.textContent = this.kind.toUpperCase();
+    return mark;
+  }
+}
+
+const KIND_MARKERS: Record<StatementMark, KindMarker> = { sql: new KindMarker('sql'), cl: new KindMarker('cl'), qsh: new KindMarker('qsh') };
+
+function kindMarkers(state: EditorState): RangeSet<GutterMarker> {
+  const builder = new RangeSetBuilder<GutterMarker>();
+  for (const mark of statementMarks(state.doc.toString())) {
+    if (mark.line > state.doc.lines) break;
+    const from = state.doc.line(mark.line).from;
+    builder.add(from, from, KIND_MARKERS[mark.kind]);
+  }
+  return builder.finish();
+}
+
+const kindField = StateField.define<RangeSet<GutterMarker>>({
+  create: kindMarkers,
+  update: (marks, tr) => (tr.docChanged ? kindMarkers(tr.state) : marks),
+});
+
+const kindGutter: Extension = [
+  kindField,
+  gutter({
+    class: 'cm-kind-gutter',
+    markers: (view) => view.state.field(kindField),
+    // The column is as wide as its widest word from the start: it does not jump when the first statement is typed.
+    initialSpacer: () => KIND_MARKERS.qsh,
+  }),
+];
+
+/**
+ * The completions of the language (its keywords, the catalog names), but none on a line that
+ * starts with "/": that is /help or a path, and SQL words offered there get in the way of
+ * Enter. The language registers a few sources; each is asked through one of these.
+ */
+const languageSource =
+  (i: number): CompletionSource =>
+  (context) => {
+    if (/^\s*\//.test(context.state.doc.lineAt(context.pos).text)) return null;
+    const source = context.state.languageDataAt<CompletionSource>('autocomplete', context.pos)[i];
+    return source ? source(context) : null;
+  };
+
 /** Everything but the per-instance pieces (placeholder, keys, change listener). */
 export function sqlEditorExtensions(): Extension[] {
   return [
@@ -237,6 +329,7 @@ export function sqlEditorExtensions(): Extension[] {
     commandLines,
     serviceReferencesPlugin,
     runningField,
+    kindGutter,
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightActiveLine(),
@@ -245,7 +338,7 @@ export function sqlEditorExtensions(): Extension[] {
     bracketMatching(),
     closeBrackets(),
     highlightSelectionMatches(),
-    autocompletion(),
+    autocompletion({ override: [0, 1, 2, 3].map(languageSource) }),
     EditorState.tabSize.of(4),
     indentUnit.of('    '),
     // Tab takes the completion on offer (as VS Code does); with none open it indents.
@@ -258,6 +351,7 @@ export class SqlEditor {
   /** The host element (class `sql-editor`); the tab places and sizes it. */
   readonly element: HTMLDivElement;
   private readonly view: EditorView;
+  private readonly extensions: Extension[];
 
   constructor(opts: SqlEditorOptions = {}) {
     this.element = document.createElement('div');
@@ -269,6 +363,14 @@ export class SqlEditor {
       own.push(
         EditorView.updateListener.of((u) => {
           if (u.docChanged) onChange();
+        }),
+      );
+    }
+    if (opts.onCursor) {
+      const onCursor = opts.onCursor;
+      own.push(
+        EditorView.updateListener.of((u) => {
+          if (u.docChanged || u.selectionSet) onCursor(positionOf(u.state));
         }),
       );
     }
@@ -285,11 +387,39 @@ export class SqlEditor {
             },
           ]
         : [];
-    own.push(Prec.highest(keymap.of([...bind('Mod-r', k.run), ...bind('Mod-Shift-r', k.runAll), ...bind('Mod-s', k.save)])));
-    this.view = new EditorView({
-      parent: this.element,
-      state: EditorState.create({ doc: '', extensions: [...sqlEditorExtensions(), ...own] }),
-    });
+    const help = k.help;
+    const helpKey = help
+      ? [
+          {
+            key: 'Enter',
+            run: (view: EditorView): boolean => {
+              const sel = view.state.selection.main;
+              const line = view.state.doc.lineAt(sel.head);
+              if (!sel.empty || !asksForHelp(line.text)) return false;
+              view.dispatch({ changes: { from: line.from, to: line.to, insert: '' }, selection: { anchor: line.from } });
+              help();
+              return true;
+            },
+          },
+        ]
+      : [];
+    own.push(Prec.highest(keymap.of([...bind('Mod-r', k.run), ...bind('Mod-Shift-r', k.runAll), ...bind('Mod-s', k.save), ...bind('Mod-n', k.newScript), ...helpKey])));
+    this.extensions = [...sqlEditorExtensions(), ...own];
+    this.view = new EditorView({ parent: this.element, state: this.newDocument() });
+  }
+
+  /** A document of its own (text, selection, undo history) that this editor can show. */
+  newDocument(text = ''): EditorDocument {
+    return EditorState.create({ doc: text, extensions: this.extensions });
+  }
+
+  /** The document on show. Setting another one keeps each one's undo history apart. */
+  get document(): EditorDocument {
+    return this.view.state;
+  }
+
+  set document(doc: EditorDocument) {
+    this.view.setState(doc);
   }
 
   get value(): string {
@@ -298,6 +428,10 @@ export class SqlEditor {
 
   set value(text: string) {
     this.view.dispatch({ changes: { from: 0, to: this.view.state.doc.length, insert: text } });
+  }
+
+  position(): EditorPosition {
+    return positionOf(this.view.state);
   }
 
   /** The main selection as offsets (start = end when there is just a cursor). */

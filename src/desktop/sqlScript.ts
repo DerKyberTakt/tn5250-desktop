@@ -25,6 +25,30 @@ export interface Statement {
   line: number;
 }
 
+/** `/help` (or `/?`) as a statement asks for the examples; it is answered by the tab and never sent to the host. */
+export function asksForHelp(text: string): boolean {
+  return /^\/(help|\?)\s*;?$/i.test(text.trim());
+}
+
+/** What the editor's first column says about a line: the three ways a statement can be run. */
+export type StatementMark = 'sql' | 'cl' | 'qsh';
+
+/**
+ * The line (1-based) every statement starts on, with what it is: SQL, a CL command, or a
+ * shell line (Qshell and PASE read the same to the user). One mark for a line: when two
+ * statements start on it, the first one names it. Lines a statement only runs on through
+ * have none.
+ */
+export function statementMarks(source: string): Array<{ line: number; kind: StatementMark }> {
+  const out: Array<{ line: number; kind: StatementMark }> = [];
+  for (const s of splitStatements(source)) {
+    if (asksForHelp(s.text)) continue;
+    if (out.length && out[out.length - 1]?.line === s.line) continue;
+    out.push({ line: s.line, kind: s.kind === 'pase' ? 'qsh' : s.kind });
+  }
+  return out;
+}
+
 export function splitStatements(source: string): Statement[] {
   const out: Statement[] = [];
   const n = source.length;

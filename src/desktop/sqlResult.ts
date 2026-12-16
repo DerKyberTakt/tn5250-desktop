@@ -65,7 +65,7 @@ export class ResultView {
       e.stopPropagation();
       host.close(this);
     });
-    this.button.append(el('span', undefined, `Result ${n}`), close);
+    this.button.append(el('span', undefined, `Run ${n}`), close);
     this.button.addEventListener('click', () => host.activate(this));
 
     this.pane = el('div', 'sql-pane sql-results');
@@ -212,7 +212,7 @@ export class ResultView {
     try {
       while (this.hasMore && !this.host.stopRequested()) {
         if (!(await this.fetchBlock())) break;
-        this.host.progress(`Retrieving all rows of Result ${this.n}: ${plural(this.rows.length, 'row')} so far… (Stop ends it)`);
+        this.host.progress(`Retrieving all rows of Run ${this.n}: ${plural(this.rows.length, 'row')} so far… (Stop ends it)`);
         // Let a press of Stop in between the blocks.
         await new Promise((r) => setTimeout(r, 0));
       }

@@ -63,6 +63,83 @@
   opacity: 0.85;
 }
 
+.sql-top .sql-connect {
+  font-size: 12px;
+}
+
+/* The scripts of the tab: one tab each above the editor, "+" after the last. The one in front
+   is lifted out of the row (the accent line on top, the editor's own background, full
+   strength); the others lie flat and quiet until the pointer is on them. */
+.sql-scripts {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: flex-end;
+  padding: 5px 8px 0;
+  overflow: hidden;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+.sql-scripts button[role="tab"] {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 3px 8px 3px 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: transparent;
+  border-color: transparent;
+  border-bottom: none;
+  border-radius: 5px 5px 0 0;
+  opacity: 0.7;
+}
+
+.sql-scripts button[role="tab"]:hover {
+  background: var(--chrome-hover);
+  opacity: 1;
+}
+
+.sql-scripts button[role="tab"][aria-selected="true"] {
+  margin-bottom: -1px;
+  padding-bottom: 5px;
+  font-weight: 600;
+  background: var(--vscode-editor-background);
+  border-color: var(--chrome-border);
+  border-bottom: 1px solid var(--vscode-editor-background);
+  box-shadow: inset 0 2px 0 var(--tab-accent);
+  opacity: 1;
+}
+
+.sql-scripts button .close {
+  margin-left: 8px;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-weight: 400;
+  opacity: 0.6;
+}
+
+.sql-scripts button .close:hover {
+  background: var(--chrome-hover);
+  opacity: 1;
+}
+
+.sql-scripts .sql-script-add {
+  flex: none;
+  margin: 0 0 3px 2px;
+  padding: 0 8px;
+  font-size: 15px;
+  line-height: 20px;
+  background: transparent;
+  border-color: transparent;
+  opacity: 0.8;
+}
+
+.sql-scripts .sql-script-add:hover {
+  background: var(--chrome-hover);
+  opacity: 1;
+}
+
 .sql button {
   padding: 3px 10px;
   background: var(--vscode-button-secondaryBackground);
@@ -228,6 +305,21 @@
   background: var(--vscode-editor-background);
   border-bottom: 1px solid var(--vscode-editor-background);
   margin-bottom: -1px;
+  font-weight: 600;
+  box-shadow: inset 0 2px 0 var(--tab-accent);
+}
+
+.sql-tabs button:not([aria-selected="true"]),
+.sql-low-tabs button[role="tab"]:not([aria-selected="true"]) {
+  background: transparent;
+  border-color: transparent;
+  opacity: 0.7;
+}
+
+.sql-tabs button:not([aria-selected="true"]):hover,
+.sql-low-tabs button[role="tab"]:not([aria-selected="true"]):hover {
+  background: var(--chrome-hover);
+  opacity: 1;
 }
 
 /* A result tab carries its ✕; Clear sits at the right end of the row. */
@@ -243,11 +335,66 @@
   background: var(--chrome-hover);
 }
 
-.sql-tabs .sql-tabs-clear {
+.sql-tabs[hidden] {
+  display: none;
+}
+
+/* The strip at the foot of the lower half, above the status line: Output and Environment, Clear at its right end. */
+.sql-low-tabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 0 8px 4px;
+  background: var(--chrome-bg);
+  border-top: 1px solid var(--chrome-border);
+}
+
+.sql-low-tabs button {
+  padding: 3px 12px;
+  border-top: none;
+  border-radius: 0 0 3px 3px;
+}
+
+.sql-low-tabs button[aria-selected="true"] {
+  margin-top: -1px;
+  font-weight: 600;
+  background: var(--vscode-editor-background);
+  border-top: 1px solid var(--vscode-editor-background);
+  box-shadow: inset 0 -2px 0 var(--tab-accent);
+}
+
+.sql-low-tabs .sql-tabs-clear {
   margin-left: auto;
-  border-bottom: none;
   font-size: 12px;
   opacity: 0.8;
+}
+
+/* Environment: what the tab is connected to. */
+.sql-env {
+  margin: 8px 12px;
+  border-collapse: collapse;
+  font-size: 13px;
+  user-select: text;
+}
+
+.sql-env th {
+  padding: 3px 18px 3px 0;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  opacity: 0.75;
+}
+
+.sql-env td {
+  padding: 3px 0;
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.sql-help-title {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 .sql-pane {
@@ -437,18 +584,43 @@
 }
 
 .sql-job {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
   opacity: 0.75;
   white-space: nowrap;
 }
 
+.sql-pos {
+  flex: none;
+  padding-left: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+  white-space: pre;
+  border-left: 1px solid var(--chrome-border);
+}
+
+/* What gives way when the window is narrow: the last outcome first (Output has it too), then
+   the account of the connection; the status and the cursor position keep their width. */
 .sql-foot-left {
   display: flex;
+  flex: 1 1 0;
   gap: 12px;
   align-items: center;
-  min-width: 0;
+  min-width: 9em;
+  overflow: hidden;
+}
+
+.sql-foot-left > span:first-child {
+  flex: none;
+  white-space: nowrap;
 }
 
 .sql-last {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -564,4 +736,58 @@ dialog.modal.sql-history {
   margin: 14px 0;
   opacity: 0.7;
   text-align: center;
+}
+
+/* The first column of the editor: what the statement that starts on a line is (sqlEditor.ts). */
+.sql-editor .cm-kind-gutter {
+  min-width: 34px;
+}
+
+.sql-editor .cm-kind-gutter .cm-gutterElement {
+  padding: 0 2px 0 6px;
+  text-align: left;
+}
+
+.sq-kind {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.sq-kind-sql {
+  color: #dc143c;
+}
+
+.sq-kind-cl {
+  color: #0e9aa7;
+}
+
+.sq-kind-qsh {
+  color: #1f9d4a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sq-kind-sql {
+    color: #ff4d6d;
+  }
+
+  :root:not([data-theme="light"]) .sq-kind-cl {
+    color: #40e0d0;
+  }
+
+  :root:not([data-theme="light"]) .sq-kind-qsh {
+    color: #33ff66;
+  }
+}
+
+:root[data-theme="dark"] .sq-kind-sql {
+  color: #ff4d6d;
+}
+
+:root[data-theme="dark"] .sq-kind-cl {
+  color: #40e0d0;
+}
+
+:root[data-theme="dark"] .sq-kind-qsh {
+  color: #33ff66;
 }

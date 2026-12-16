@@ -1,20 +1,29 @@
 import { errorText, goApp, type SqlConnInfo, type SqlConnectRequest, type SqlResult } from './bridge';
 import { confirmDialog } from './dialogs';
-import { SqlEditor, highlightedCommand, highlightedSql } from './sqlEditor';
+import type { SqlScriptState } from './relay';
+import { SqlEditor, documentText, highlightedCommand, highlightedSql, type EditorDocument, type EditorPosition } from './sqlEditor';
 import { ResultView, type ResultHost } from './sqlResult';
 import { sqlHistory, type SqlHistory } from './sqlHistory';
 import { openHistoryPanel } from './sqlHistoryPanel';
 import { actionButton, type ActionIconName, type ActionTone } from './icons';
-import { splitStatements, statementLabel, statementsIn, type Statement } from './sqlScript';
+import { asksForHelp, splitStatements, statementLabel, statementsIn, type Statement, type StatementMark } from './sqlScript';
 import { isOutputLines, outcomeText } from './sqlText';
 import { connectionLost, explainToolError } from './toolErrors';
 
 export { outcomeText } from './sqlText';
 
+/** Host, user and password for a tab, and who to tell whether the sign-on worked. */
+export interface SqlSignon {
+  request: SqlConnectRequest;
+  onSignon: (error?: unknown) => void;
+}
+
 export interface SqlHost {
   notify(text: string): void;
   log(line: string): void;
   changed(tab: SqlTab): void;
+  /** Connect: asks which host and user the tab should go to (undefined = cancelled). Without it the tab has no Connect button. */
+  otherConnection?(): Promise<SqlSignon | undefined>;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -24,9 +33,52 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return e;
 }
 
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+
 /** Rows asked for per fetch: the first block is quick like Db2 for i's; Fetch more and Retrieve all bring the rest. */
 const FETCH_ROWS = 100;
 const NOTHING_YET = 'No statement has run yet.';
+
+/** What /help shows: the three kinds of lines the editor runs, each with examples that run as they stand. */
+const HELP: ReadonlyArray<{ kind: StatementMark; title: string; lines: string[]; note: string }> = [
+  {
+    kind: 'sql',
+    title: 'SQL',
+    lines: ['SELECT * FROM QSYS2.SYSTABLES FETCH FIRST 50 ROWS ONLY;', "CALL QSYS2.QCMDEXC('ADDLIBLE QGPL');"],
+    note: 'Ends at its semicolon; may run over several lines.',
+  },
+  {
+    kind: 'cl',
+    title: 'CL',
+    lines: ['DSPLIBL OUTPUT(*PRINT);', 'CL: WRKACTJOB OUTPUT(*PRINT);'],
+    note: 'Recognised by the command name, or start the line with CL:. What it prints shows here in Output.',
+  },
+  {
+    kind: 'qsh',
+    title: 'QSH',
+    lines: ['ls -l /home', 'QSH: system "DSPSYSVAL QCCSID"', 'git status'],
+    note: 'One command a line, no semicolon. Start the line with QSH: to say so outright.',
+  },
+];
+
+/**
+ * One script of the tab, as ACS has "Untitled 1", "Untitled 2": its own text, file and undo
+ * history. All the scripts of a tab run on the tab's one connection.
+ */
+interface Script {
+  /** Its number, for the name of a script that has no file. */
+  n: number;
+  filePath: string;
+  dirty: boolean;
+  /** Its document while another script is in front (the one in front is in the editor). */
+  doc?: EditorDocument;
+  button: HTMLButtonElement;
+  label: HTMLSpanElement;
+}
+
+function scriptName(s: { n: number; filePath: string }): string {
+  return (s.filePath && s.filePath.split(/[\\/]/).pop()) || `Untitled ${s.n}`;
+}
 
 /** One statement's entry in the Output pane: its text, then what became of it. */
 interface OutputEntry {
@@ -48,12 +100,20 @@ export class SqlTab {
   private stopRequested = false;
   /** A Retrieve all is running: see resultHost.fetchMore. */
   private retrievingAll = false;
-  private filePath = '';
-  private dirty = false;
   private readonly editor: SqlEditor;
+  /** The scripts of the tab, in the order of their tabs; current is the one in the editor. */
+  private scripts: Script[] = [];
+  private current!: Script;
+  private scriptSeq = 0;
+  private readonly scriptTabs: HTMLDivElement;
+  private readonly addScript: HTMLButtonElement;
   private readonly tabs: HTMLDivElement;
   private readonly outputButton: HTMLButtonElement;
   private readonly outputPane: HTMLDivElement;
+  private readonly envButton: HTMLButtonElement;
+  private readonly envPane: HTMLDivElement;
+  /** The strip at the foot of the lower half: Output, Environment, Clear. */
+  private readonly lowTabs: HTMLDivElement;
   private readonly output: HTMLDivElement;
   private readonly bottom: HTMLDivElement;
   private results: ResultView[] = [];
@@ -64,22 +124,28 @@ export class SqlTab {
   /** Right side of the foot: the server job and the transport. */
   private readonly jobEl: HTMLSpanElement;
   private readonly connEl: HTMLSpanElement;
+  /** The right end of the foot: lines of the script, line and column of the cursor. */
+  private readonly posEl: HTMLSpanElement;
+  /** What the host said about the connection; undefined until signed on. */
+  private info: SqlConnInfo | undefined;
   private runStart = 0;
   private runLabel = '';
   private running: OutputEntry | undefined;
   private ticker: ReturnType<typeof setInterval> | undefined;
-  private readonly naming: HTMLSelectElement;
+  /** SQL (schema.table) or system (library/file) naming: as the connection asks, SQL by default as in ACS. */
+  private readonly naming: string;
   private readonly buttons: Record<string, HTMLButtonElement> = {};
   /** Shown while the session runs on the CL fallback instead of the database server. */
   private readonly notice: HTMLElement;
 
   constructor(
     private readonly host: SqlHost,
-    readonly request: SqlConnectRequest,
+    /** Where the tab is signed on. Connect takes the tab to another host or user (connectOther). */
+    public request: SqlConnectRequest,
     /** Told whether the first sign-on worked (error = why not). */
-    private readonly onSignon?: (error?: unknown) => void,
+    private onSignon?: (error?: unknown) => void,
     /** A tab handed over by another window: its connection is open already. */
-    private readonly resume?: { connection: string; script: string; filePath: string; dirty: boolean },
+    private readonly resume?: { connection: string; script: string; filePath: string; dirty: boolean; scripts?: SqlScriptState[]; current?: number },
     /** Where the statements that ran are kept (the history of the window). */
     private readonly history: SqlHistory = sqlHistory,
   ) {
@@ -113,55 +179,92 @@ export class SqlTab {
     );
     const hist = el('div', 'group');
     hist.append(btn('history', 'history', 'SQL history: the statements that ran, with time and outcome', 'blue', () => void this.showHistory()));
-    this.naming = el('select');
-    this.naming.title = 'Naming: SQL (schema.table) or system (library/file)';
-    for (const [v, t] of [['sql', 'SQL naming'], ['sys', 'System naming']] as const) {
-      const o = el('option', undefined, t);
-      o.value = v;
-      this.naming.append(o);
+    this.naming = request.naming || 'sql';
+    this.connEl = el('span', 'conn', this.headerText('not connected'));
+    this.connEl.title = 'The host of this tab and its relational database';
+    top.append(run, el('span', 'sep'), file, el('span', 'sep'), hist, this.connEl);
+    if (host.otherConnection) {
+      const connect = el('button', 'sql-connect', 'Connect…');
+      connect.type = 'button';
+      connect.title = 'Connect this tab to another host, or sign on as another user';
+      connect.addEventListener('click', () => void this.connectOther());
+      this.buttons.connect = connect;
+      top.append(connect);
     }
-    this.naming.value = request.naming || 'sql';
-    this.naming.addEventListener('change', () => void this.reconnect());
-    this.connEl = el('span', 'conn', `${request.user.toUpperCase()}@${request.host} · not connected`);
-    top.append(run, el('span', 'sep'), file, el('span', 'sep'), hist, el('span', 'sep'), this.naming, this.connEl);
     this.notice = el('div', 'sql-notice');
     this.notice.setAttribute('role', 'status');
     this.notice.hidden = true;
 
     this.editor = new SqlEditor({
-      placeholder: 'SELECT * FROM QSYS2.SYSTABLES FETCH FIRST 50 ROWS ONLY;\n-- CL commands and Qshell lines run here too, told from the text (CL: / QSH: prefixes still work):\nDSPLIBL OUTPUT(*PRINT);\nls -l /home',
+      placeholder: '/help shows examples',
       onChange: () => {
         this.dirty = true;
         this.updateTitle();
       },
+      onCursor: (at) => this.showPosition(at),
       keys: {
         run: () => void this.runSelected(),
         runAll: () => void this.runAll(),
         save: () => void this.save(false),
+        newScript: () => this.newScript(),
+        help: () => this.showHelp(),
       },
+    });
+
+    // The scripts of the tab, one tab each above the editor, and "+" for a new one.
+    this.scriptTabs = el('div', 'sql-scripts');
+    this.scriptTabs.setAttribute('role', 'tablist');
+    this.addScript = el('button', 'sql-script-add', '+');
+    this.addScript.type = 'button';
+    this.addScript.title = `New script (${MAC ? '⌘N' : 'Ctrl+N'})`;
+    this.addScript.setAttribute('aria-label', 'New script');
+    this.addScript.addEventListener('click', () => this.newScript());
+    this.scriptTabs.append(this.addScript);
+    this.current = this.makeScript();
+    this.markScripts();
+    // Ctrl+N with the focus elsewhere in the tab (the rows of a run, Output); in the editor its key map has it.
+    this.frame.addEventListener('keydown', (ev) => {
+      const mod = MAC ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey;
+      if (ev.defaultPrevented || !mod || ev.altKey || ev.shiftKey || ev.key.toLowerCase() !== 'n') return;
+      ev.preventDefault();
+      this.newScript();
     });
 
     const split = el('div', 'sql-split');
     split.title = 'Drag to resize';
     split.addEventListener('mousedown', (e) => this.startResize(e));
 
+    // The lower half. At its top: a tab for every statement that returned rows (Run 1, Run 2 ...).
+    // At its foot, above the status line, as in ACS: Output (every statement as it ran) and
+    // Environment (the connection). One pane is on show at a time.
     this.bottom = el('div', 'sql-bottom');
     this.tabs = el('div', 'sql-tabs');
-    this.outputButton = el('button', undefined, 'Output');
-    this.outputButton.type = 'button';
-    this.outputButton.setAttribute('role', 'tab');
-    this.outputButton.title = 'Every statement as it ran, its outcome and its messages';
-    this.outputButton.addEventListener('click', () => this.showOutput());
-    const clear = el('button', 'sql-tabs-clear', 'Clear');
-    clear.type = 'button';
-    clear.title = 'Empty the Output pane and close every Result tab';
-    clear.addEventListener('click', () => this.clearAll());
-    this.tabs.append(this.outputButton, clear);
+    this.tabs.setAttribute('role', 'tablist');
+    this.tabs.hidden = true;
     this.outputPane = el('div', 'sql-pane sql-output-pane');
     this.output = el('div', 'sql-output');
     this.output.append(el('div', 'sql-out-head', NOTHING_YET));
     this.outputPane.append(this.output);
-    this.bottom.append(this.tabs, this.outputPane);
+    this.envPane = el('div', 'sql-pane sql-env-pane');
+    this.lowTabs = el('div', 'sql-low-tabs');
+    this.lowTabs.setAttribute('role', 'tablist');
+    const lowTab = (label: string, title: string, show: () => void): HTMLButtonElement => {
+      const b = el('button', undefined, label);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.title = title;
+      b.addEventListener('click', show);
+      return b;
+    };
+    this.outputButton = lowTab('Output', 'Every statement as it ran, its outcome and its messages', () => this.showOutput());
+    this.envButton = lowTab('Environment', 'The connection this tab runs on', () => this.showEnvironment());
+    const clear = el('button', 'sql-tabs-clear', 'Clear');
+    clear.type = 'button';
+    clear.title = 'Empty the Output pane and close every Run tab';
+    clear.addEventListener('click', () => this.clearAll());
+    this.lowTabs.append(this.outputButton, this.envButton, clear);
+    this.bottom.append(this.tabs, this.outputPane, this.envPane, this.lowTabs);
+    this.renderEnvironment();
     this.showOutput();
 
     const foot = el('div', 'sql-foot');
@@ -171,10 +274,13 @@ export class SqlTab {
     const left = el('span', 'sql-foot-left');
     left.append(this.statusEl, this.lastEl);
     this.jobEl = el('span', 'sql-job');
-    this.jobEl.title = 'The server job this session runs in';
-    foot.append(left, this.jobEl);
+    this.jobEl.title = 'The relational database, the host, the user and the server job of this tab';
+    this.posEl = el('span', 'sql-pos');
+    this.posEl.title = 'Lines in the script; the line and the column of the cursor';
+    foot.append(left, this.jobEl, this.posEl);
+    this.showPosition(this.editor.position());
 
-    this.frame.append(top, this.notice, this.editor.element, split, this.bottom, foot);
+    this.frame.append(top, this.notice, this.scriptTabs, this.editor.element, split, this.bottom, foot);
     this.updateButtons();
   }
 
@@ -186,10 +292,14 @@ export class SqlTab {
   async start(): Promise<void> {
     if (this.resume?.connection) {
       this.connection = this.resume.connection;
-      this.setScript(this.resume.script, this.resume.filePath);
-      this.dirty = this.resume.dirty;
+      if (this.resume.scripts?.length) {
+        this.restoreScripts(this.resume.scripts, this.resume.current ?? 0);
+      } else {
+        this.setScript(this.resume.script, this.resume.filePath);
+        this.dirty = this.resume.dirty;
+      }
       this.updateTitle();
-      this.connEl.textContent = `${this.request.user.toUpperCase()}@${this.request.host} · ${this.naming.value === 'sys' ? 'system' : 'SQL'} naming`;
+      this.connEl.textContent = this.headerText();
       await this.showTransport();
       this.statusEl.textContent = 'Ready';
       return;
@@ -198,8 +308,9 @@ export class SqlTab {
   }
 
   /** Everything another window needs to carry this tab on (the results stay behind). */
-  snapshot(): { connection: string; script: string; filePath: string; dirty: boolean; naming: string } {
-    return { connection: this.connection, script: this.editor.value, filePath: this.filePath, dirty: this.dirty, naming: this.naming.value };
+  snapshot(): { connection: string; script: string; filePath: string; dirty: boolean; naming: string; scripts: SqlScriptState[]; current: number } {
+    const scripts = this.scripts.map((s) => ({ n: s.n, script: s === this.current ? this.editor.value : s.doc ? documentText(s.doc) : '', filePath: s.filePath, dirty: s.dirty }));
+    return { connection: this.connection, script: this.editor.value, filePath: this.filePath, dirty: this.dirty, naming: this.naming, scripts, current: this.scripts.indexOf(this.current) };
   }
 
   /** With keepSession the database connection stays open: another window takes the tab over. */
@@ -210,8 +321,118 @@ export class SqlTab {
     this.frame.remove();
   }
 
+  /** A script of the tab has changes that are not saved. */
   get isDirty(): boolean {
-    return this.dirty;
+    return this.scripts.some((s) => s.dirty);
+  }
+
+  // ---- scripts -------------------------------------------------------------------
+
+  /** File and saved state are those of the script in front. */
+  private get filePath(): string {
+    return this.current.filePath;
+  }
+
+  private set filePath(path: string) {
+    this.current.filePath = path;
+  }
+
+  private get dirty(): boolean {
+    return this.current.dirty;
+  }
+
+  private set dirty(on: boolean) {
+    this.current.dirty = on;
+  }
+
+  /** A new, empty script with its tab (before the "+"); showScript brings it to the front. */
+  private makeScript(n = this.scriptSeq + 1): Script {
+    this.scriptSeq = Math.max(this.scriptSeq, n);
+    const button = el('button');
+    button.type = 'button';
+    button.setAttribute('role', 'tab');
+    const label = el('span');
+    const close = el('span', 'close', '✕');
+    close.title = 'Close this script';
+    button.append(label, close);
+    const script: Script = { n, filePath: '', dirty: false, button, label };
+    button.addEventListener('click', (ev) => {
+      if (ev.target === close) void this.closeScript(script);
+      else this.showScript(script);
+    });
+    button.addEventListener('auxclick', (ev) => {
+      if (ev.button === 1) void this.closeScript(script);
+    });
+    this.scripts.push(script);
+    this.scriptTabs.insertBefore(button, this.addScript);
+    return script;
+  }
+
+  /** Names, the unsaved mark and which one is in front, on the tabs of the scripts. */
+  private markScripts(): void {
+    for (const s of this.scripts) {
+      s.label.textContent = `${scriptName(s)}${s.dirty ? ' *' : ''}`;
+      s.button.title = s.filePath || scriptName(s);
+      s.button.setAttribute('aria-selected', String(s === this.current));
+    }
+  }
+
+  /** While a statement runs the script it came from stays in front: its text is tinted and its run is being told. */
+  private held(what: string): boolean {
+    if (!this.busy) return false;
+    this.host.notify(`A statement is running: wait for it, or stop it, then ${what}`);
+    return true;
+  }
+
+  /** Ctrl+N and "+": a new script beside the others, in front. */
+  newScript(): void {
+    if (this.held('open a new script')) return;
+    this.showScript(this.makeScript());
+  }
+
+  private showScript(s: Script): void {
+    if (s !== this.current) {
+      if (this.held('change scripts')) return;
+      this.current.doc = this.editor.document;
+      this.current = s;
+      this.editor.document = s.doc ?? this.editor.newDocument();
+      s.doc = undefined;
+      this.showPosition(this.editor.position());
+    }
+    this.markScripts();
+    this.updateTitle();
+    this.editor.focus();
+  }
+
+  /** Closes a script (asking first when it has unsaved changes). The tab always has one: closing the last leaves a new, empty one. */
+  private async closeScript(s: Script): Promise<void> {
+    if (this.held('close the script')) return;
+    if (s.dirty && !(await confirmDialog('Close script', `${scriptName(s)} has unsaved changes. Close it anyway?`, 'Close'))) return;
+    if (this.busy || !this.scripts.includes(s)) return;
+    if (this.scripts.length === 1) this.makeScript();
+    const i = this.scripts.indexOf(s);
+    if (s === this.current) this.showScript((this.scripts[i + 1] ?? this.scripts[i - 1]) as Script);
+    this.scripts.splice(i, 1);
+    s.button.remove();
+    this.markScripts();
+  }
+
+  /** The scripts of a tab that changed windows, in their order, the same one in front. */
+  private restoreScripts(list: SqlScriptState[], current: number): void {
+    list.forEach((state, i) => {
+      if (i === 0) {
+        this.current.n = state.n;
+        this.scriptSeq = Math.max(this.scriptSeq, state.n);
+        this.setScript(state.script, state.filePath);
+        this.dirty = state.dirty;
+        return;
+      }
+      const s = this.makeScript(state.n);
+      s.doc = this.editor.newDocument(state.script);
+      s.filePath = state.filePath;
+      s.dirty = state.dirty;
+    });
+    this.showScript(this.scripts[current] ?? this.current);
   }
 
   /** Puts text into the editor (Open, or a statement handed over by another tool). */
@@ -228,8 +449,8 @@ export class SqlTab {
     if (this.connection) return true;
     this.setBusy(true, `Signing on to ${this.request.host}…`);
     try {
-      this.connection = await goApp().SqlConnect({ ...this.request, naming: this.naming.value });
-      this.connEl.textContent = `${this.request.user.toUpperCase()}@${this.request.host} · ${this.naming.value === 'sys' ? 'system' : 'SQL'} naming`;
+      this.connection = await goApp().SqlConnect({ ...this.request, naming: this.naming });
+      this.connEl.textContent = this.headerText();
       this.host.log(`[SQL ${this.request.host}] signed on as ${this.request.user.toUpperCase()}`);
       await this.showTransport();
       this.statusEl.textContent = 'Ready';
@@ -246,11 +467,36 @@ export class SqlTab {
     }
   }
 
+  /**
+   * Connect: the tab goes to another host or user. Its scripts and what Output tells stay;
+   * the session it had is ended (the rows of earlier runs stay, the rest of them cannot be
+   * fetched any more).
+   */
+  private async connectOther(): Promise<void> {
+    if (this.held('connect')) return;
+    const next = await this.host.otherConnection?.();
+    if (!next || this.busy) return;
+    if (this.connection) void goApp().SqlClose(this.connection);
+    this.connection = '';
+    this.info = undefined;
+    for (const v of this.results) v.cursorLost();
+    this.request = next.request;
+    this.onSignon = next.onSignon;
+    this.notice.hidden = true;
+    this.connEl.textContent = this.headerText('not connected');
+    this.jobEl.textContent = '';
+    this.renderEnvironment();
+    this.updateTitle();
+    await this.connect();
+  }
+
   /** The session is gone: the tab says so and forgets the connection id (the Go side has dropped it). */
   private lostConnection(raw: string): void {
     this.connection = '';
-    this.connEl.textContent = `${this.request.user.toUpperCase()}@${this.request.host} · disconnected`;
-    this.jobEl.textContent = 'disconnected';
+    this.info = undefined;
+    this.connEl.textContent = this.headerText('disconnected');
+    this.jobEl.textContent = 'Disconnected';
+    this.renderEnvironment();
     for (const v of this.results) v.cursorLost();
     this.outputLine('error', `The connection to ${this.request.host} was lost: ${raw.replace(/^connection lost:\s*/i, '')}`);
     this.showOutput();
@@ -281,32 +527,70 @@ export class SqlTab {
     } catch {
       return;
     }
+    this.info = info;
+    this.renderEnvironment();
     if (info.transport === 'database') {
       this.notice.hidden = true;
       this.notice.textContent = '';
-      const job = info.job ? ` · job ${info.job}` : '';
-      this.connEl.textContent += ` · database server${info.release ? ` ${info.release}` : ''}`;
-      this.jobEl.textContent = `${info.job ? `${info.job} · ` : ''}database server${info.release ? ` ${info.release}` : ''}`;
-      this.host.log(`[SQL ${this.request.host}] database host server${info.release ? ` ${info.release}` : ''}${job}`);
+      this.connEl.textContent = this.headerText();
+      this.jobEl.textContent = this.connectedText();
+      this.host.log(`[SQL ${this.request.host}] database host server${info.release ? ` ${info.release}` : ''}${info.job ? ` · job ${info.job}` : ''}`);
       for (const w of info.warnings ?? []) this.outputLine('info', `${w.id ? `${w.id}: ` : ''}${w.text}`);
       return;
     }
     const why = info.reason ? ` (${info.reason})` : '';
     this.notice.textContent = `The database host server could not be reached${why}. Running on the CL fallback: statements go through RUNSQL and CPYTOIMPF, so they are slower and column types are not available. Start it on the host with STRHOSTSVR SERVER(*DATABASE).`;
     this.notice.hidden = false;
-    this.connEl.textContent += ' · CL fallback';
-    this.jobEl.textContent = 'CL fallback';
+    this.connEl.textContent = `${this.request.host} · CL fallback`;
+    this.jobEl.textContent = this.connectedText();
     this.host.log(`[SQL ${this.request.host}] database host server unavailable${why}; using the CL fallback`);
     this.outputLine('error', `Database host server unavailable${why}. Using the CL fallback (slower, untyped columns).`);
   }
 
-  private async reconnect(): Promise<void> {
-    if (this.connection) {
-      void goApp().SqlClose(this.connection);
-      this.connection = '';
-      this.jobEl.textContent = '';
+  /** The right end of the tool bar: the host and, once known, its relational database, as the title of ACS's window has them. */
+  private headerText(state?: 'not connected' | 'disconnected'): string {
+    if (state) return `${this.request.host} · ${state}`;
+    return this.info?.database ? `${this.request.host} (${this.info.database})` : this.request.host;
+  }
+
+  /** The status line's account of the connection, in the words ACS uses. */
+  private connectedText(): string {
+    const who = this.request.user.toUpperCase();
+    const info = this.info;
+    if (!info) return '';
+    if (info.transport !== 'database') return `Connected to ${this.request.host} as ${who} - CL fallback`;
+    const where = info.database ? `relational database ${info.database} on ${this.request.host}` : this.request.host;
+    return `Connected to ${where} as ${who}${info.job ? ` - ${info.job}` : ''}`;
+  }
+
+  private showPosition(at: EditorPosition): void {
+    this.posEl.textContent = `Lines: ${at.lines}   Ln: ${at.line}   Col: ${at.col}`;
+  }
+
+  /** Environment: what this tab is connected to, one fact a row. */
+  private renderEnvironment(): void {
+    const info = this.info;
+    const rows: Array<[string, string | undefined]> = [
+      ['Host', this.request.host],
+      ['Relational database', info?.database],
+      ['User', this.request.user.toUpperCase()],
+      ['Server job', info?.job],
+      ['Release', info?.release],
+      ['Job CCSID', info?.ccsid ? String(info.ccsid) : undefined],
+      ['Naming', this.naming === 'sys' ? 'System (library/file)' : 'SQL (schema.table)'],
+      ['Schema at sign-on', info?.schema],
+      ['Path at sign-on', info?.path],
+      ['Connection', !info ? 'Not connected' : info.transport === 'database' ? 'Database host server' : 'CL fallback (RUNSQL and CPYTOIMPF)'],
+      ['TLS', this.request.tls ? 'Yes' : 'No'],
+    ];
+    const table = el('table', 'sql-env');
+    for (const [name, value] of rows) {
+      if (!value) continue;
+      const tr = el('tr');
+      tr.append(el('th', undefined, name), el('td', undefined, value));
+      table.append(tr);
     }
-    await this.connect();
+    this.envPane.replaceChildren(table);
   }
 
   // ---- running -------------------------------------------------------------------
@@ -327,6 +611,12 @@ export class SqlTab {
 
   private async runList(list: Statement[], label: string): Promise<void> {
     if (this.busy) return;
+    // /help is answered here: it shows the examples and is not sent to the host.
+    if (list.some((s) => asksForHelp(s.text))) {
+      this.showHelp();
+      list = list.filter((s) => !asksForHelp(s.text));
+      if (!list.length) return;
+    }
     if (!list.length) {
       this.host.notify('Nothing to run: put the cursor in a statement or select some');
       return;
@@ -457,7 +747,7 @@ export class SqlTab {
     }
     if (r.kind === 'rows') {
       const view = this.addResult(statementLabel(s), r);
-      const link = el('button', 'sql-out-link', `Result ${view.n}`);
+      const link = el('button', 'sql-out-link', `Run ${view.n}`);
       link.type = 'button';
       link.title = 'Show the rows';
       link.addEventListener('click', () => this.showResult(view));
@@ -467,6 +757,20 @@ export class SqlTab {
     }
     addMessages(extra);
     return undefined;
+  }
+
+  /** /help: the three kinds of lines with examples, written into Output. */
+  private showHelp(): void {
+    this.freshOutput();
+    const box = el('div', 'sql-out-entry sql-help');
+    box.append(el('div', 'sql-out-head', 'SQL, CL and QSH in one script'));
+    for (const part of HELP) {
+      box.append(el('div', `sql-help-title sq-kind-${part.kind}`, part.title), el('pre', 'sql-out-lines', part.lines.join('\n')), el('div', 'sql-out-msg', part.note));
+    }
+    box.append(el('div', 'sql-out-msg', `${MAC ? '⌘R' : 'Ctrl+R'} runs the statement at the cursor or the selection, ${MAC ? '⇧⌘R' : 'Ctrl+Shift+R'} the whole script. The first column of the editor shows how each line was read.`));
+    this.output.append(box);
+    box.scrollIntoView({ block: 'nearest' });
+    this.showOutput();
   }
 
   // ---- Output pane -----------------------------------------------------------------
@@ -603,8 +907,9 @@ export class SqlTab {
   private addResult(label: string, r: SqlResult): ResultView {
     const view = new ResultView(++this.resultSeq, label, r, this.resultHost, FETCH_ROWS);
     this.results.push(view);
-    this.tabs.insertBefore(view.button, this.tabs.lastElementChild);
-    this.bottom.append(view.pane);
+    this.tabs.append(view.button);
+    this.tabs.hidden = false;
+    this.bottom.insertBefore(view.pane, this.lowTabs);
     return view;
   }
 
@@ -613,6 +918,7 @@ export class SqlTab {
     this.results = this.results.filter((v) => v !== view);
     view.button.remove();
     view.pane.remove();
+    this.tabs.hidden = this.results.length === 0;
     if (shown) this.showOutput();
   }
 
@@ -623,39 +929,50 @@ export class SqlTab {
     this.showOutput();
   }
 
-  private showOutput(): void {
-    this.outputPane.hidden = false;
-    this.outputButton.setAttribute('aria-selected', 'true');
+  /** One pane on show: Output, Environment, or the rows of one run. */
+  private showPane(pane: HTMLElement): void {
+    this.outputPane.hidden = pane !== this.outputPane;
+    this.outputButton.setAttribute('aria-selected', String(pane === this.outputPane));
+    this.envPane.hidden = pane !== this.envPane;
+    this.envButton.setAttribute('aria-selected', String(pane === this.envPane));
     for (const v of this.results) {
-      v.pane.hidden = true;
-      v.button.setAttribute('aria-selected', 'false');
+      v.pane.hidden = v.pane !== pane;
+      v.button.setAttribute('aria-selected', String(v.pane === pane));
     }
   }
 
+  private showOutput(): void {
+    this.showPane(this.outputPane);
+  }
+
+  private showEnvironment(): void {
+    this.showPane(this.envPane);
+  }
+
   private showResult(view: ResultView): void {
-    this.outputPane.hidden = true;
-    this.outputButton.setAttribute('aria-selected', 'false');
-    for (const v of this.results) {
-      v.pane.hidden = v !== view;
-      v.button.setAttribute('aria-selected', String(v === view));
-    }
+    this.showPane(view.pane);
   }
 
   // ---- files ------------------------------------------------------------------------
 
   private async open(): Promise<void> {
-    if (this.dirty && !(await confirmDialog('Open script', 'Discard the unsaved changes in this editor?', 'Discard'))) return;
     const path = await goApp().PickFile('Open SQL script', [{ name: 'SQL scripts', patterns: '*.sql' }, { name: 'All files', patterns: '*.*' }]);
     if (!path) return;
+    let text: string;
     try {
-      this.setScript(await goApp().ReadTextFile(path), path);
+      text = await goApp().ReadTextFile(path);
     } catch (err) {
       this.host.notify(`Could not open ${path}: ${errorText(err)}`);
+      return;
     }
+    if (this.busy) return;
+    // A script that is empty and has no file takes the one opened; any other keeps what it has and the file opens beside it.
+    if (this.editor.value.trim() || this.filePath) this.showScript(this.makeScript());
+    this.setScript(text, path);
   }
 
   private async save(as: boolean): Promise<void> {
-    const name = this.filePath ? this.filePath.split(/[\\/]/).pop() ?? 'script.sql' : 'script.sql';
+    const name = this.filePath ? scriptName(this.current) : 'script.sql';
     const saved = await goApp().SaveTextFile('Save SQL script', as ? name : this.filePath || name, this.editor.value, [{ name: 'SQL scripts', patterns: '*.sql' }]);
     if (saved) {
       this.dirty = false;
@@ -695,7 +1012,8 @@ export class SqlTab {
   }
 
   private updateTitle(): void {
-    const name = this.filePath ? this.filePath.split(/[\\/]/).pop() : '';
+    this.markScripts();
+    const name = this.filePath ? scriptName(this.current) : '';
     const next = `SQL - ${name || this.request.host}${this.dirty ? ' *' : ''}`;
     if (next !== this.title) {
       this.title = next;

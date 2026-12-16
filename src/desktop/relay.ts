@@ -49,10 +49,18 @@ export type ToWindow =
   /** A tool tab handed to this window: rebuild it from its state. */
   | { type: 'tool:opened'; state: ToolState; at?: { x: number; y: number } };
 
+/** One script of a Run SQL Scripts tab (it may hold several): its number for "Untitled n", its text and its file. */
+export interface SqlScriptState {
+  n: number;
+  script: string;
+  filePath: string;
+  dirty: boolean;
+}
+
 /** What a tool tab is made of when it changes windows; the host-server sessions stay open throughout. */
 export type ToolState =
   | { kind: 'ifs'; request: IfsConnectRequest; session: string; cwd: string; history: string[] }
-  | { kind: 'sql'; request: SqlConnectRequest; connection: string; script: string; filePath: string; dirty: boolean }
+  | { kind: 'sql'; request: SqlConnectRequest; connection: string; script: string; filePath: string; dirty: boolean; scripts?: SqlScriptState[]; current?: number }
   | { kind: 'ifsview'; sessionId: string; path: string; info: { size: number; modified: string }; draft?: string }
   | { kind: 'settings'; select: number };
 

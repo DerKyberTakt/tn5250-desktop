@@ -28,7 +28,7 @@ function fakeHost() {
     SqlConnect: vi.fn(async () => 'S1'),
     SqlClose: vi.fn(async () => undefined),
     SqlCancel: vi.fn(async () => undefined),
-    SqlInfo: vi.fn(async () => ({ transport: 'database', release: 'V7R5M0', job: '726603/QUSER/QZDASOINIT', ccsid: 37, warnings: [] })),
+    SqlInfo: vi.fn(async () => ({ transport: 'database', release: 'V7R5M0', job: '726603/QUSER/QZDASOINIT', ccsid: 37, warnings: [], database: 'PUB400', schema: 'JSMITH', path: '"QSYS","QSYS2"' })),
     SqlRun: vi.fn((_id: string, stmt: string) => {
       if (stmt.startsWith('WAIT')) return new Promise<SqlResult>((resolve) => (pending = resolve));
       return Promise.resolve(answer(stmt));
@@ -39,6 +39,8 @@ function fakeHost() {
     PaseRun: vi.fn(async (_id: string, _command: string): Promise<SqlResult> => ({ kind: 'rows', columns: [{ name: 'output', type: 'VARCHAR', length: 0, scale: 0, nullable: false }], rows: [['On branch main']], more: false, updateCount: 0, messages: [], elapsedMs: 41 })),
     ClipboardSet: vi.fn(async () => undefined),
     SaveTextFile: vi.fn(async () => true),
+    PickFile: vi.fn(async () => 'C:/scripts/month-end.sql'),
+    ReadTextFile: vi.fn(async () => 'SELECT * FROM QSYS2.SYSTABLES;'),
   };
   window.go = { main: { App: app as never } };
   window.runtime = { EventsOn: () => () => undefined } as never;
@@ -67,13 +69,13 @@ const status = (tab: SqlTab): string => tab.frame.querySelector('.sql-pane:not([
 const foot = (tab: SqlTab): string => tab.frame.querySelector('.sql-foot .sql-foot-left span')!.textContent ?? '';
 const last = (tab: SqlTab): string => tab.frame.querySelector('.sql-foot .sql-last')!.textContent ?? '';
 const job = (tab: SqlTab): string => tab.frame.querySelector('.sql-job')!.textContent ?? '';
-const selectedPane = (tab: SqlTab): string => tab.frame.querySelector('.sql-tabs button[aria-selected="true"]')!.firstChild?.textContent ?? '';
-const resultTabs = (tab: SqlTab): string[] => [...tab.frame.querySelectorAll('.sql-tabs button[role="tab"]')].map((b) => b.firstChild?.textContent ?? '').filter((t) => t.startsWith('Result'));
+const selectedPane = (tab: SqlTab): string => tab.frame.querySelector('.sql-tabs button[aria-selected="true"], .sql-low-tabs button[aria-selected="true"]')!.firstChild?.textContent ?? '';
+const resultTabs = (tab: SqlTab): string[] => [...tab.frame.querySelectorAll('.sql-tabs button[role="tab"]')].map((b) => b.firstChild?.textContent ?? '').filter((t) => t.startsWith('Run'));
 const gridRows = (tab: SqlTab): number => tab.frame.querySelectorAll('.sql-pane:not([hidden]) .sql-grid tbody tr').length;
 const outputLines = (tab: SqlTab): string[] => [...tab.frame.querySelectorAll('.sql-output .sql-out-line')].map((e) => e.textContent ?? '');
 const lastLine = (tab: SqlTab): string => outputLines(tab).at(-1) ?? '';
 
-describe('Run SQL Scripts: one Output pane and numbered Result tabs', () => {
+describe('Run SQL Scripts: one Output pane and numbered Run tabs', () => {
   let fake: ReturnType<typeof fakeHost>;
   beforeEach(() => {
     document.body.replaceChildren();
@@ -83,23 +85,102 @@ describe('Run SQL Scripts: one Output pane and numbered Result tabs', () => {
 
   it('shows the server job in the foot after sign-on', async () => {
     const tab = await openTab();
-    expect(job(tab)).toBe('726603/QUSER/QZDASOINIT · database server V7R5M0');
+    expect(job(tab)).toBe('Connected to relational database PUB400 on pub400.com as JSMITH - 726603/QUSER/QZDASOINIT');
+    expect(tab.frame.querySelector('.sql-top .conn')?.textContent).toBe('pub400.com (PUB400)');
     expect(foot(tab)).toBe('Ready');
     expect(selectedPane(tab)).toBe('Output');
   });
 
-  it('a SELECT opens Result 1 with the rows and reports it in Output', async () => {
+  it('the tabs of the runs are out of sight until a statement returns rows, and again after Clear', async () => {
+    const tab = await openTab();
+    const strip = tab.frame.querySelector('.sql-tabs') as HTMLElement;
+    expect(strip.hidden).toBe(true);
+    tab.setScript('SELECT * FROM QSYS2.SYSTABLES;');
+    await tab.runAll();
+    expect(strip.hidden).toBe(false);
+    (tab.frame.querySelector('.sql-tabs-clear') as HTMLButtonElement).click();
+    expect(strip.hidden).toBe(true);
+    expect(selectedPane(tab)).toBe('Output');
+  });
+
+  it('Output and Environment sit in the strip above the status line; Environment says what the tab is connected to', async () => {
+    const tab = await openTab();
+    const low = [...tab.frame.querySelectorAll<HTMLButtonElement>('.sql-low-tabs button[role="tab"]')];
+    expect(low.map((b) => b.textContent)).toEqual(['Output', 'Environment']);
+    // The strip is the last thing in the lower half, so it lies directly above the foot.
+    expect(tab.frame.querySelector('.sql-bottom')?.lastElementChild?.className).toBe('sql-low-tabs');
+    low[1]!.click();
+    expect(selectedPane(tab)).toBe('Environment');
+    const facts = Object.fromEntries([...tab.frame.querySelectorAll('.sql-env tr')].map((tr) => [tr.children[0]!.textContent, tr.children[1]!.textContent]));
+    expect(facts).toMatchObject({
+      Host: 'pub400.com',
+      'Relational database': 'PUB400',
+      User: 'JSMITH',
+      'Server job': '726603/QUSER/QZDASOINIT',
+      Release: 'V7R5M0',
+      'Job CCSID': '37',
+      Naming: 'SQL (schema.table)',
+      'Schema at sign-on': 'JSMITH',
+      Connection: 'Database host server',
+    });
+    low[0]!.click();
+    expect(selectedPane(tab)).toBe('Output');
+  });
+
+  it('the foot counts the lines of the script and says where the cursor is', async () => {
+    const tab = await openTab();
+    const pos = (): string => (tab.frame.querySelector('.sql-pos')?.textContent ?? '').replace(/\s+/g, ' ');
+    expect(pos()).toBe('Lines: 1 Ln: 1 Col: 1');
+    tab.setScript('SELECT *\n  FROM QSYS2.SYSTABLES;\n');
+    expect(pos()).toMatch(/^Lines: 3 Ln: \d+ Col: \d+$/);
+  });
+
+  it('/help writes the SQL, CL and QSH examples into Output and sends nothing to the host', async () => {
+    const tab = await openTab();
+    tab.setScript('/help');
+    await tab.runAll();
+    expect(fake.app.SqlRun).not.toHaveBeenCalled();
+    expect(fake.app.QshRun).not.toHaveBeenCalled();
+    expect(fake.app.PaseRun).not.toHaveBeenCalled();
+    expect(fake.app.CmdRun).not.toHaveBeenCalled();
+    expect([...tab.frame.querySelectorAll('.sql-help .sql-help-title')].map((e) => e.textContent)).toEqual(['SQL', 'CL', 'QSH']);
+    expect(selectedPane(tab)).toBe('Output');
+  });
+
+  it('Enter on a line that says /help shows the examples and takes the line out again', async () => {
+    const tab = await openTab();
+    tab.setScript('SELECT 1 FROM A;\n/help');
+    const content = tab.frame.querySelector('.cm-content') as HTMLElement;
+    (tab as unknown as { editor: { setCursor(pos: number): void } }).editor.setCursor(22);
+    content.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+    expect(tab.frame.querySelector('.sql-help')).not.toBeNull();
+    expect(tab.snapshot().script).toBe('SELECT 1 FROM A;\n');
+    expect(fake.app.SqlRun).not.toHaveBeenCalled();
+  });
+
+  it('/help beside other statements: the examples are shown and the rest runs', async () => {
+    const tab = await openTab();
+    tab.setScript('/help\nDELETE FROM B;');
+    await tab.runAll();
+    expect(tab.frame.querySelector('.sql-help')).not.toBeNull();
+    expect(fake.app.SqlRun).toHaveBeenCalledTimes(1);
+    expect(fake.app.SqlRun).toHaveBeenLastCalledWith('S1', 'DELETE FROM B', 100);
+    expect(fake.app.QshRun).not.toHaveBeenCalled();
+    expect(fake.app.PaseRun).not.toHaveBeenCalled();
+  });
+
+  it('a SELECT opens Run 1 with the rows and reports it in Output', async () => {
     const tab = await openTab();
     tab.setScript('SELECT * FROM QSYS2.SYSTABLES;');
     await tab.runAll();
-    expect(resultTabs(tab)).toEqual(['Result 1']);
-    expect(selectedPane(tab)).toBe('Result 1');
+    expect(resultTabs(tab)).toEqual(['Run 1']);
+    expect(selectedPane(tab)).toBe('Run 1');
     expect(gridRows(tab)).toBe(2);
     expect(status(tab)).toBe('Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all.');
     expect(foot(tab)).toBe('1 of 1 statement ran');
     expect(last(tab)).toBe('✓ Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all · SELECT * FROM QSYS2.SYSTABLES');
     expect(fake.app.SqlRun).toHaveBeenLastCalledWith('S1', 'SELECT * FROM QSYS2.SYSTABLES', 100);
-    expect(lastLine(tab)).toBe('✓ Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all. Result 1');
+    expect(lastLine(tab)).toBe('✓ Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all. Run 1');
     // The statement is echoed with its keywords coloured.
     expect(tab.frame.querySelector('.sql-out-stmt .sq-kw')?.textContent).toBe('SELECT');
     expect(tab.frame.querySelector('.sql-out-head')?.textContent).toMatch(/] {2}Run All…$/);
@@ -126,7 +207,7 @@ describe('Run SQL Scripts: one Output pane and numbered Result tabs', () => {
     await tab.runAll();
     tab.setScript('DELETE FROM MYLIB.T WHERE ID = 1;');
     await tab.runAll();
-    expect(resultTabs(tab)).toEqual(['Result 1']);
+    expect(resultTabs(tab)).toEqual(['Run 1']);
     expect(selectedPane(tab)).toBe('Output');
     expect(lastLine(tab)).toBe('✓ 3 rows affected in 24 ms.');
   });
@@ -167,14 +248,14 @@ describe('Run SQL Scripts: one Output pane and numbered Result tabs', () => {
     const tab = await openTab();
     tab.setScript('SELECT 1 FROM A;\nDELETE FROM B;\nSELECT 2 FROM C;');
     await tab.runAll();
-    expect(resultTabs(tab)).toEqual(['Result 1', 'Result 2']);
-    expect(selectedPane(tab)).toBe('Result 2');
+    expect(resultTabs(tab)).toEqual(['Run 1', 'Run 2']);
+    expect(selectedPane(tab)).toBe('Run 2');
     expect(tab.frame.querySelector('.sql-out-head')?.textContent).toMatch(/Run All… \(3 statements\)$/);
-    expect(outputLines(tab)).toEqual(['✓ Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all. Result 1', '✓ 3 rows affected in 24 ms.', '✓ Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all. Result 2']);
+    expect(outputLines(tab)).toEqual(['✓ Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all. Run 1', '✓ 3 rows affected in 24 ms.', '✓ Showing the first 2 rows in 12 ms. The result has more rows: Fetch more or Retrieve all. Run 2']);
     expect(foot(tab)).toBe('3 of 3 statements ran');
     // Closing the tab on show returns to Output; Clear empties everything.
     (tab.frame.querySelector('.sql-tabs button[aria-selected="true"] .close') as HTMLElement).click();
-    expect(resultTabs(tab)).toEqual(['Result 1']);
+    expect(resultTabs(tab)).toEqual(['Run 1']);
     expect(selectedPane(tab)).toBe('Output');
     (tab.frame.querySelector('.sql-tabs-clear') as HTMLButtonElement).click();
     expect(resultTabs(tab)).toEqual([]);
@@ -305,11 +386,11 @@ describe('outcomeText', () => {
     expect(blocks).toBe(3);
     expect(gridRows(tab)).toBe(8);
     expect(status(tab)).toBe('Loaded 8 rows in 12 ms + 12 ms. End of data.');
-    // A second SELECT: Result 1 keeps its rows, its fetch keys go off and the status says why.
+    // A second SELECT: Run 1 keeps its rows, its fetch keys go off and the status says why.
     fake.app.SqlFetch.mockImplementation(async (): Promise<SqlResult> => ({ kind: 'rows', columns, rows: rows(1, 1), more: true, updateCount: 0, messages: [], elapsedMs: 1 }));
     tab.setScript(['SELECT * FROM QSYS2.SYSTABLES;', 'SELECT * FROM QSYS2.SYSCOLUMNS;'].join(String.fromCharCode(10)));
     await tab.runAll();
-    expect(resultTabs(tab)).toEqual(['Result 1', 'Result 2', 'Result 3']);
+    expect(resultTabs(tab)).toEqual(['Run 1', 'Run 2', 'Run 3']);
     const panes = [...tab.frame.querySelectorAll<HTMLElement>('.sql-pane.sql-results')];
     const more2 = panes[1]!.querySelector('button.more') as HTMLButtonElement;
     expect(more2.disabled).toBe(true);
@@ -401,7 +482,7 @@ describe('Run SQL Scripts: a lost connection offers a reconnect', () => {
     expect(fake.app.SqlRun).toHaveBeenCalledTimes(1);
     expect(outputLines(tab).some((l) => l === 'Reconnected to pub400.com.')).toBe(true);
     expect(outputLines(tab).some((l) => l === '✓ 3 rows affected in 24 ms.')).toBe(false);
-    expect(job(tab)).toContain('database server');
+    expect(job(tab)).toMatch(/^Connected to relational database PUB400 on pub400\.com as JSMITH/);
   });
 
   it('Cancel leaves the tab disconnected and the statement failed; the next Run signs on again', async () => {
@@ -416,10 +497,10 @@ describe('Run SQL Scripts: a lost connection offers a reconnect', () => {
     await run;
     expect(fake.app.SqlConnect).toHaveBeenCalledTimes(1);
     expect(outputLines(tab).some((l) => /Failed:/.test(l))).toBe(true);
-    expect(job(tab)).toBe('disconnected');
+    expect(job(tab)).toBe('Disconnected');
     await tab.runAll();
     expect(fake.app.SqlConnect).toHaveBeenCalledTimes(2);
-    expect(job(tab)).toContain('database server');
+    expect(job(tab)).toMatch(/^Connected to relational database PUB400 on pub400\.com as JSMITH/);
   });
 });
 
@@ -438,5 +519,178 @@ describe('Run SQL Scripts: PASE lines', () => {
     expect(fake.app.PaseRun.mock.calls.map((c) => c[1])).toEqual(['git -C /home/jsmith/app status', 'bash -c "echo hi"']);
     expect(fake.app.QshRun).toHaveBeenCalledTimes(1);
     expect([...tab.frame.querySelectorAll('.sql-out-lines')].map((e) => e.textContent)).toEqual(['On branch main', 'On branch main', 'a.txt']);
+  });
+});
+
+describe('Run SQL Scripts: several scripts in one tab', () => {
+  let fake: ReturnType<typeof fakeHost>;
+  beforeEach(() => {
+    document.body.replaceChildren();
+    fake = fakeHost();
+    host.notify.mockClear();
+  });
+
+  const scriptTabs = (tab: SqlTab): string[] => [...tab.frame.querySelectorAll('.sql-scripts button[role="tab"]')].map((b) => b.firstChild?.textContent ?? '');
+  const front = (tab: SqlTab): string => tab.frame.querySelector('.sql-scripts button[aria-selected="true"]')?.firstChild?.textContent ?? '';
+  const scriptTab = (tab: SqlTab, i: number): HTMLButtonElement => tab.frame.querySelectorAll<HTMLButtonElement>('.sql-scripts button[role="tab"]')[i]!;
+  const add = (tab: SqlTab): void => (tab.frame.querySelector('.sql-script-add') as HTMLButtonElement).click();
+
+  it('opens with Untitled 1; "+" adds Untitled 2 in front and each keeps its own text', async () => {
+    const tab = await openTab();
+    expect(scriptTabs(tab)).toEqual(['Untitled 1']);
+    tab.setScript('SELECT 1 FROM A;');
+    add(tab);
+    expect(scriptTabs(tab)).toEqual(['Untitled 1', 'Untitled 2']);
+    expect(front(tab)).toBe('Untitled 2');
+    expect(tab.snapshot().script).toBe('');
+    scriptTab(tab, 0).click();
+    expect(front(tab)).toBe('Untitled 1');
+    expect(tab.snapshot().script).toBe('SELECT 1 FROM A;');
+    // The "+" stays the last thing in the row.
+    expect(tab.frame.querySelector('.sql-scripts')?.lastElementChild?.className).toBe('sql-script-add');
+  });
+
+  it('Ctrl+N anywhere in the tab opens a new script', async () => {
+    const tab = await openTab();
+    tab.frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(scriptTabs(tab)).toEqual(['Untitled 1', 'Untitled 2']);
+    expect(front(tab)).toBe('Untitled 2');
+    // Not with Shift or Alt: those are other keys.
+    tab.frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'N', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    expect(scriptTabs(tab)).toHaveLength(2);
+  });
+
+  it('the statements that run are those of the script in front', async () => {
+    const tab = await openTab();
+    tab.setScript('DELETE FROM B;');
+    add(tab);
+    tab.setScript('SELECT * FROM QSYS2.SYSTABLES;');
+    await tab.runAll();
+    expect(fake.app.SqlRun).toHaveBeenCalledTimes(1);
+    expect(fake.app.SqlRun).toHaveBeenLastCalledWith('S1', 'SELECT * FROM QSYS2.SYSTABLES', 100);
+  });
+
+  it('a changed script carries the mark on its own tab, and the tab as a whole counts as unsaved', async () => {
+    const tab = await openTab();
+    add(tab);
+    expect(tab.isDirty).toBe(false);
+    const editor = (tab as unknown as { editor: { value: string } }).editor;
+    editor.value = 'SELECT 2 FROM C;';
+    expect(scriptTabs(tab)).toEqual(['Untitled 1', 'Untitled 2 *']);
+    scriptTab(tab, 0).click();
+    expect(tab.isDirty).toBe(true);
+    expect(tab.title).toBe('SQL - pub400.com');
+  });
+
+  it('closing a script takes it out of the row; closing the last one leaves a new empty script', async () => {
+    const tab = await openTab();
+    tab.setScript('SELECT 1 FROM A;');
+    add(tab);
+    (scriptTab(tab, 1).querySelector('.close') as HTMLElement).click();
+    await tick();
+    expect(scriptTabs(tab)).toEqual(['Untitled 1']);
+    expect(tab.snapshot().script).toBe('SELECT 1 FROM A;');
+    (scriptTab(tab, 0).querySelector('.close') as HTMLElement).click();
+    await tick();
+    expect(scriptTabs(tab)).toEqual(['Untitled 3']);
+    expect(tab.snapshot().script).toBe('');
+  });
+
+  it('Open puts a file into an empty script, and beside a script that has text', async () => {
+    const tab = await openTab();
+    (tab.frame.querySelector('.sql-top button.open') as HTMLButtonElement).click();
+    for (let i = 0; i < 5; i++) await tick();
+    expect(scriptTabs(tab)).toEqual(['month-end.sql']);
+    expect(tab.title).toBe('SQL - month-end.sql');
+    (tab.frame.querySelector('.sql-top button.open') as HTMLButtonElement).click();
+    for (let i = 0; i < 5; i++) await tick();
+    expect(scriptTabs(tab)).toEqual(['month-end.sql', 'month-end.sql']);
+    expect(tab.snapshot().current).toBe(1);
+  });
+
+  it('a tab that changes windows takes all its scripts along, the same one in front', async () => {
+    const tab = await openTab();
+    tab.setScript('SELECT 1 FROM A;');
+    add(tab);
+    const editor = (tab as unknown as { editor: { value: string } }).editor;
+    editor.value = 'DELETE FROM B;';
+    add(tab);
+    scriptTab(tab, 1).click();
+    const s = tab.snapshot();
+    expect(s.scripts).toEqual([
+      { n: 1, script: 'SELECT 1 FROM A;', filePath: '', dirty: false },
+      { n: 2, script: 'DELETE FROM B;', filePath: '', dirty: true },
+      { n: 3, script: '', filePath: '', dirty: false },
+    ]);
+    expect(s.current).toBe(1);
+    const moved = new SqlTab(host, request, undefined, { connection: s.connection, script: s.script, filePath: s.filePath, dirty: s.dirty, scripts: s.scripts, current: s.current });
+    document.body.append(moved.frame);
+    await moved.start();
+    expect(scriptTabs(moved)).toEqual(['Untitled 1', 'Untitled 2 *', 'Untitled 3']);
+    expect(front(moved)).toBe('Untitled 2 *');
+    expect(moved.snapshot().scripts).toEqual(s.scripts);
+    // It did not sign on again: the session came with it.
+    expect(fake.app.SqlConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('while a statement runs the script in front stays there', async () => {
+    const tab = await openTab();
+    tab.setScript('WAIT FOR IT;');
+    const running = tab.runAll();
+    await tick();
+    add(tab);
+    expect(scriptTabs(tab)).toEqual(['Untitled 1']);
+    expect(host.notify).toHaveBeenCalledWith(expect.stringContaining('A statement is running'));
+    fake.finish({ kind: 'count', more: false, updateCount: 1, messages: [], elapsedMs: 5 });
+    await running;
+    add(tab);
+    expect(scriptTabs(tab)).toEqual(['Untitled 1', 'Untitled 2']);
+  });
+});
+
+describe('Run SQL Scripts: Connect takes the tab to another host', () => {
+  let fake: ReturnType<typeof fakeHost>;
+  beforeEach(() => {
+    document.body.replaceChildren();
+    fake = fakeHost();
+  });
+
+  it('has no Connect button where the window cannot offer another host', async () => {
+    const tab = await openTab();
+    expect(tab.frame.querySelector('.sql-connect')).toBeNull();
+  });
+
+  it('ends the session it had, signs on to the host picked and keeps the scripts', async () => {
+    const onSignon = vi.fn();
+    const other = { ...request, host: 'dev.example.com', user: 'mjones' };
+    const tab = new SqlTab({ ...host, otherConnection: async () => ({ request: other, onSignon }) }, request);
+    document.body.append(tab.frame);
+    await tab.start();
+    tab.setScript('SELECT 1 FROM A;');
+    fake.app.SqlConnect.mockResolvedValueOnce('S2');
+    fake.app.SqlInfo.mockResolvedValueOnce({ transport: 'database', release: 'V7R4M0', job: '100200/QUSER/QZDASOINIT', ccsid: 37, warnings: [], database: 'DEVDB', schema: 'MJONES', path: '' });
+    (tab.frame.querySelector('.sql-connect') as HTMLButtonElement).click();
+    for (let i = 0; i < 8; i++) await tick();
+    expect(fake.app.SqlClose).toHaveBeenCalledWith('S1');
+    expect(fake.app.SqlConnect).toHaveBeenLastCalledWith(expect.objectContaining({ host: 'dev.example.com', user: 'mjones' }));
+    expect(onSignon).toHaveBeenCalledWith();
+    expect(tab.frame.querySelector('.sql-top .conn')?.textContent).toBe('dev.example.com (DEVDB)');
+    expect(job(tab)).toBe('Connected to relational database DEVDB on dev.example.com as MJONES - 100200/QUSER/QZDASOINIT');
+    expect(tab.title).toBe('SQL - dev.example.com');
+    expect(tab.snapshot().script).toBe('SELECT 1 FROM A;');
+    // The next statement runs on the new session.
+    await tab.runAll();
+    expect(fake.app.SqlRun).toHaveBeenLastCalledWith('S2', 'SELECT 1 FROM A', 100);
+  });
+
+  it('Cancel in the picker leaves the tab where it is', async () => {
+    const tab = new SqlTab({ ...host, otherConnection: async () => undefined }, request);
+    document.body.append(tab.frame);
+    await tab.start();
+    (tab.frame.querySelector('.sql-connect') as HTMLButtonElement).click();
+    for (let i = 0; i < 4; i++) await tick();
+    expect(fake.app.SqlClose).not.toHaveBeenCalled();
+    expect(fake.app.SqlConnect).toHaveBeenCalledTimes(1);
+    expect(tab.frame.querySelector('.sql-top .conn')?.textContent).toBe('pub400.com (PUB400)');
   });
 });

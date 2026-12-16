@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitStatements, statementLabel, statementsFrom, statementsIn } from '../../src/desktop/sqlScript';
+import { splitStatements, statementLabel, statementMarks, statementsFrom, statementsIn } from '../../src/desktop/sqlScript';
 
 const script = [
   '-- customers of one rep',
@@ -91,5 +91,30 @@ describe('splitStatements: a shell line the classifier tells by its shape', () =
       ['qsh', 'ssh-keygen -t rsa -b 4096 -N "" -C "a-comment" -f /home/jsmith/keys/test_rsa'],
       ['qsh', 'ls -l /home/jsmith/keys'],
     ]);
+  });
+});
+
+describe('what the first column of the editor says', () => {
+  it('marks the line every statement starts on with what it is', () => {
+    const script = ['SELECT *', '  FROM QSYS2.SYSTABLES;', '', 'DSPLIBL OUTPUT(*PRINT);', 'ls -l /home', 'git status'].join('\n');
+    expect(statementMarks(script)).toEqual([
+      { line: 1, kind: 'sql' },
+      { line: 4, kind: 'cl' },
+      { line: 5, kind: 'qsh' },
+      { line: 6, kind: 'qsh' },
+    ]);
+  });
+
+  it('one mark for a line: the first statement on it names it', () => {
+    expect(statementMarks('SELECT 1 FROM SYSIBM.SYSDUMMY1; SELECT 2 FROM SYSIBM.SYSDUMMY1;')).toEqual([{ line: 1, kind: 'sql' }]);
+  });
+
+  it('/help has none: it is a question to the editor, not a line for the host', () => {
+    expect(statementMarks('/help\nls -l /home')).toEqual([{ line: 2, kind: 'qsh' }]);
+  });
+
+  it('comments and empty lines have none', () => {
+    expect(statementMarks('-- a note\n\n')).toEqual([]);
+    expect(statementMarks('')).toEqual([]);
   });
 });

@@ -102,6 +102,9 @@ type sqlSession struct {
 	results map[string]*sqlCache
 	order   []string // cursors, oldest first (a few are kept)
 	cancel  atomic.Bool
+	// What the database server job said about itself right after sign-on (readRegisters).
+	rdb, curSchema, curPath string
+
 	// header is false once this host refused CPYTOIMPF ADDCOLNAM (releases before 7.2).
 	header bool
 	// paseCCSID is true once the server job was given CCSID 37 for PASE.
@@ -180,6 +183,7 @@ func (a *App) SqlConnect(r SqlConnectRequest) (string, error) {
 	} else {
 		s.db = d
 		s.track(d)
+		s.readRegisters()
 	}
 	st := a.sql()
 	st.mu.Lock()
@@ -188,6 +192,29 @@ func (a *App) SqlConnect(r SqlConnectRequest) (string, error) {
 	id := fmt.Sprintf("sql%d", st.next)
 	st.sessions[id] = s
 	return id, nil
+}
+
+// readRegisters asks the database server job, once after sign-on and before the user has a
+// result open, which relational database this is and what its schema and path are. The tab
+// shows them (its title line, its status line, Environment). A host that does not answer
+// the question leaves them empty; the session is used as it is.
+func (s *sqlSession) readRegisters() {
+	rows, data, err := s.db.Query("VALUES (CURRENT SERVER, CURRENT SCHEMA, CURRENT PATH)", 1)
+	if err != nil {
+		return
+	}
+	all, err := drainRows(rows, data, 10)
+	_ = rows.Close()
+	if err != nil || len(all) == 0 || len(all[0]) < 3 {
+		return
+	}
+	value := func(i int) string {
+		if all[0][i] == nil {
+			return ""
+		}
+		return strings.TrimSpace(*all[0][i])
+	}
+	s.rdb, s.curSchema, s.curPath = value(0), value(1), value(2)
 }
 
 // SqlClose ends a connection.
@@ -235,6 +262,12 @@ type SqlConnInfo struct {
 	Job      string       `json:"job,omitempty"`
 	CCSID    int          `json:"ccsid,omitempty"`
 	Warnings []SqlMessage `json:"warnings,omitempty"`
+	// Database is the relational database name of the host (CURRENT SERVER); Schema and
+	// Path are the job's CURRENT SCHEMA and CURRENT PATH as they were at sign-on. Empty on
+	// the fallback, and when the host did not say.
+	Database string `json:"database,omitempty"`
+	Schema   string `json:"schema,omitempty"`
+	Path     string `json:"path,omitempty"`
 }
 
 // SqlInfo reports the transport of a session.
@@ -249,7 +282,7 @@ func (a *App) SqlInfo(id string) (SqlConnInfo, error) {
 		return SqlConnInfo{Transport: "cl", Reason: s.fallback}, nil
 	}
 	at := s.db.Attributes()
-	info := SqlConnInfo{Transport: "database", Release: at.Release, Job: qualifiedJob(at.JobID), CCSID: int(at.CCSID)}
+	info := SqlConnInfo{Transport: "database", Release: at.Release, Job: qualifiedJob(at.JobID), CCSID: int(at.CCSID), Database: s.rdb, Schema: s.curSchema, Path: s.curPath}
 	for _, w := range s.db.Warnings {
 		info.Warnings = append(info.Warnings, dbMessage(w))
 	}

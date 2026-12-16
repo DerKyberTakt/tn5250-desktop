@@ -541,7 +541,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
         return entry;
       }
       case 'sql': {
-        const tab = new SqlTab(this, state.request, undefined, { connection: state.connection, script: state.script, filePath: state.filePath, dirty: state.dirty });
+        const tab = new SqlTab(this, state.request, undefined, { connection: state.connection, script: state.script, filePath: state.filePath, dirty: state.dirty, scripts: state.scripts, current: state.current });
         const entry: Entry = { kind: 'sql', tab, button: el('div') };
         this.addEntry(entry, true);
         void tab.start();
@@ -565,7 +565,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       }
       case 'sql': {
         const s = entry.tab.snapshot();
-        return s.connection ? { kind: 'sql', request: { ...entry.tab.request, naming: s.naming }, connection: s.connection, script: s.script, filePath: s.filePath, dirty: s.dirty } : undefined;
+        return s.connection ? { kind: 'sql', request: { ...entry.tab.request, naming: s.naming }, connection: s.connection, script: s.script, filePath: s.filePath, dirty: s.dirty, scripts: s.scripts, current: s.current } : undefined;
       }
       case 'ifsview':
         return { kind: 'ifsview', ...entry.tab.snapshot() };
@@ -620,11 +620,19 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
    * password is remembered when the box is ticked.
    */
   private async openSql(): Promise<void> {
-    const s = await this.signonFor('Run SQL Scripts', 'Signs on to the IBM i database server, as ACS does.');
+    // In a session the tool opens for that session's host, without asking which: the tab says
+    // where it is, and its Connect button takes it elsewhere. Anywhere else it asks.
+    const here = this.activeTerminal()?.profile;
+    const s = await this.signonFor('Run SQL Scripts', 'Signs on to the IBM i database server, as ACS does.', here?.host ? here : undefined);
     if (!s) return;
     const tab = new SqlTab(this, s.request, s.onSignon);
     this.addEntry({ kind: 'sql', tab, button: el('div') }, true);
     void tab.start();
+  }
+
+  /** Connect in a Run SQL Scripts tab: which host and user it should go to. */
+  otherConnection(): Promise<{ request: SqlConnectRequest; onSignon: (error?: unknown) => void } | undefined> {
+    return this.signonFor('Connect', 'Signs this tab on to the database server of another host, or as another user.');
   }
 
   /**
@@ -632,9 +640,9 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
    * selected / first saved one's) with the saved password, else a sign-on dialog. The
    * returned callback remembers a working typed password and forgets a refused saved one.
    */
-  private async signonFor(title: string, note: string): Promise<{ request: SqlConnectRequest; onSignon: (error?: unknown) => void } | undefined> {
+  private async signonFor(title: string, note: string, direct?: TerminalSettings): Promise<{ request: SqlConnectRequest; onSignon: (error?: unknown) => void } | undefined> {
     const defaults = this.store.readDefaults();
-    const picked = await this.pickSignon(title, note);
+    const picked = direct ?? (await this.pickSignon(title, note));
     if (picked === undefined) return undefined;
     const base = picked === 'other' ? { ...defaults, host: '', signonUser: '' } : picked;
     let host = base.host || this.store.ifsLast?.host || '';
@@ -978,7 +986,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       if (!ok) return;
     }
     if (entry.kind === 'sql' && entry.tab.isDirty) {
-      const ok = await confirmDialog('Close script', 'The script has unsaved changes. Close anyway?', 'Close');
+      const ok = await confirmDialog('Close scripts', 'This tab has unsaved changes in a script. Close anyway?', 'Close');
       if (!ok) return;
     }
     if (entry.kind === 'ifsview' && entry.tab.isDirty) {
