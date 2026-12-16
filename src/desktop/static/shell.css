@@ -1780,33 +1780,62 @@ dialog.modal.macro-editor .top {
   margin-top: 14px;
 }
 
+/* The name of the macro: a box that says "type here". While it is empty a light goes round
+   its border; with a name in it the box is a quiet frame. */
+@property --name-light {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
 dialog.modal.macro-editor input.name {
   display: block;
   width: 100%;
   margin: 0;
-  padding: 2px 0;
-  font-size: 28px;
+  padding: 6px 12px;
+  font-size: 26px;
   font-weight: 700;
   letter-spacing: 0.2px;
   color: var(--ed-fg);
   background: transparent;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  border: 2px solid var(--ed-tile-border);
+  border-radius: 10px;
   outline: none;
 }
 
 dialog.modal.macro-editor input.name:hover {
-  border-bottom-color: var(--ed-tile-border);
+  border-color: var(--ed-muted);
 }
 
 dialog.modal.macro-editor input.name:focus {
-  border-bottom-color: var(--ed-accent);
+  border-color: var(--ed-accent);
+}
+
+dialog.modal.macro-editor input.name:placeholder-shown {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--ed-bg), var(--ed-bg)) padding-box,
+    conic-gradient(from var(--name-light), var(--ed-tile-border) 0deg 250deg, var(--ed-accent) 320deg, var(--ed-tile-border) 360deg) border-box;
+  animation: name-light 3.2s linear infinite;
+}
+
+@keyframes name-light {
+  to {
+    --name-light: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.modal.macro-editor input.name:placeholder-shown {
+    animation: none;
+  }
 }
 
 dialog.modal.macro-editor input.name::placeholder {
   color: var(--ed-muted);
-  font-weight: 600;
+  font-style: italic;
+  font-weight: 500;
+  opacity: 0.6;
 }
 
 dialog.modal.macro-editor .side .caption .info {

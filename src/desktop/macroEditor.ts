@@ -12,9 +12,9 @@ import { play, snapshot } from './flip';
  * it, Delete removes it. The + tile at the end (and the right-click menu of a chip) adds
  * a step after the selected chip, or at the end when nothing is selected.
  *
- * Delays are not recorded: on a 5250 the host sets the pace, and the recorder already
- * puts a "wait for input" after every key the host answers. A delay is a step the user
- * adds on purpose (0 ms to start, then set it).
+ * Delays are not recorded: on a 5250 the host sets the pace, and playback waits by itself
+ * after every key the host answers. A delay or a wait is a step the user adds on purpose
+ * (0 ms to start, then set it).
  */
 
 export type EditorAction = 'save' | 'run' | 'record';
@@ -187,7 +187,7 @@ export function macroEditorDialog(original: Macro, others: Macro[], options: Edi
 
     const top = el('div', 'top');
     const titleBox = el('div', 'title');
-    const name = textInput(macro.name, 'Macro name', (v) => (macro.name = v));
+    const name = textInput(macro.name, 'macro name', (v) => (macro.name = v));
     name.className = 'name';
     name.setAttribute('aria-label', 'Macro name');
     titleBox.append(name);
