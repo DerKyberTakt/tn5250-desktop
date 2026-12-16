@@ -2,6 +2,7 @@ import type { KeyAction } from '../shared/keymap';
 import type { WebviewToHost } from '../shared/protocol';
 import { resolveSettings, type TerminalSettings } from '../shared/settings';
 import { findLaunchSession, parseLaunchArgs } from './launchArgs';
+import { TitleBar, chromeFromUrl } from './titleBar';
 import type { SettingsToHost } from '../shared/settingsProtocol';
 import { settingsTarget } from '../shared/settingsTarget';
 import { brokerIsReady, errorText, goApp, onLaunchArgs, onRelay, relay, relayNow, wailsRuntime, type SqlConnectRequest, type SystemInfo, type UpdateInfo } from './bridge';
@@ -140,6 +141,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   private readonly sidebar = byId<HTMLElement>('sidebar');
   private toolbarItems: Array<{ button: HTMLButtonElement; enabled?: () => boolean; pressed?: () => boolean }> = [];
   private updateButton?: HTMLButtonElement;
+  private titleBar?: TitleBar;
   private updateInfo?: UpdateInfo;
   private updating = false;
   private readonly sessionList = byId<HTMLUListElement>('sessions');
@@ -173,6 +175,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.applyTheme();
     this.store.onChange(() => this.storeChanged(true));
     this.buildMenus();
+    this.buildTitleBar();
     this.buildToolbar();
     this.bindSidebar();
     this.statusText.addEventListener('click', () => this.toggleLog());
@@ -1025,6 +1028,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     const t = this.activeTerminal();
     const title = this.active ? `${this.active.tab.title} - ${APP_NAME}` : APP_NAME;
     document.title = title;
+    this.titleBar?.setTitle(title);
     try {
       wailsRuntime().WindowSetTitle(title);
     } catch {
@@ -1725,8 +1729,37 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.updateToolbar();
   }
 
+  /**
+   * The top row of the window (titleBar.ts): the tools of the app at its right end, and,
+   * where the window has no frame of the system's, its title and its three buttons.
+   */
+  private buildTitleBar(): void {
+    const call = (act: (rt: ReturnType<typeof wailsRuntime>) => void): void => {
+      try {
+        act(wailsRuntime());
+      } catch {
+        // not running inside the app (tests)
+      }
+    };
+    this.titleBar = new TitleBar(byId<HTMLElement>('titlebar'), chromeFromUrl(location.search), {
+      minimise: () => call((rt) => rt.WindowMinimise()),
+      toggleMaximise: () => call((rt) => rt.WindowToggleMaximise()),
+      close: () => call((rt) => rt.WindowClose()),
+      isMaximised: () => wailsRuntime().WindowIsMaximised(),
+    });
+    const buttons = this.titleBar.build(
+      [
+        { id: 'update', icon: ICONS.update, label: 'Update', title: 'Check for updates', run: () => void this.checkForUpdates() },
+        { id: 'help', icon: ICONS.help, title: `About ${APP_NAME}`, run: () => void this.about() },
+        { id: 'settings', icon: ICONS.settings, title: 'Settings', run: () => this.openSettingsHere() },
+      ],
+      () => this.active?.tab.focus(),
+    );
+    this.updateButton = buttons.get('update');
+  }
+
   private buildToolbar(): void {
-    type Tool = { icon: IconName; title: string; run: () => void; enabled?: () => boolean; pressed?: () => boolean } | '|';
+    type Tool = { icon: IconName; title: string; run: () => void; enabled?: () => boolean; pressed?: () => boolean; text?: string } | '|';
     const t = (): TerminalTab | undefined => this.activeTerminal();
     const live = (): boolean => !!t() && !t()?.isDemo;
     const on = (): boolean => !!t()?.connected;
@@ -1741,18 +1774,15 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       { icon: 'connect', title: 'Connect / reconnect', run: () => t()?.connect(), enabled: () => live() && !on() },
       { icon: 'disconnect', title: 'Disconnect', run: () => t()?.disconnect(), enabled: on },
       '|',
-      { icon: 'attn', title: 'Attention', run: () => t()?.press('attn'), enabled: on },
-      { icon: 'sysreq', title: 'System request', run: () => t()?.press('sysreq'), enabled: on },
-      { icon: 'reset', title: 'Reset', run: () => t()?.press('reset'), enabled: on },
+      { icon: 'attn', text: 'Attn', title: 'Attention', run: () => t()?.press('attn'), enabled: on },
+      { icon: 'sysreq', text: 'SysRq', title: 'System request', run: () => t()?.press('sysreq'), enabled: on },
+      { icon: 'reset', text: 'Reset', title: 'Reset', run: () => t()?.press('reset'), enabled: on },
       '|',
       { icon: 'record', title: 'Record a macro (click again to stop)', run: () => (this.recordingTab ? void this.stopRecording() : this.startRecording()), enabled: () => live() || !!this.recordingTab, pressed: () => !!this.recordingTab },
       { icon: 'macro', title: 'Macros', run: () => void this.macrosDialog() },
       '|',
       { icon: 'ifs', title: 'Integrated File System', run: () => void this.openIfs() },
       { icon: 'sql', title: 'Run SQL Scripts', run: () => void this.openSql() },
-      { icon: 'settings', title: 'Settings', run: () => this.openSettingsHere() },
-      { icon: 'help', title: `About ${APP_NAME}`, run: () => void this.about() },
-      { icon: 'update', title: 'Check for updates', run: () => void this.checkForUpdates() },
     ];
     const bar = byId<HTMLDivElement>('toolbar');
     for (const tool of tools) {
@@ -1760,11 +1790,13 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
         bar.append(el('span', 'sep'));
         continue;
       }
-      const b = el('button', `tool tool-${tool.icon}`);
+      const b = el('button', `tool tool-${tool.icon}${tool.text ? ' tool-text' : ''}`);
       b.type = 'button';
       b.title = tool.title;
       b.setAttribute('aria-label', tool.title);
-      b.innerHTML = ICONS[tool.icon];
+      // Attn, SysRq and Reset are words: three small pictures of a key were not told apart.
+      if (tool.text) b.textContent = tool.text;
+      else b.innerHTML = ICONS[tool.icon];
       // Keep keyboard focus in the terminal: a toolbar click must not steal it.
       b.addEventListener('mousedown', (ev) => ev.preventDefault());
       b.addEventListener('click', () => {
@@ -1772,7 +1804,6 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
         if (tool.icon !== 'connections') this.active?.tab.focus();
       });
       bar.append(b);
-      if (tool.icon === 'update') this.updateButton = b;
       this.toolbarItems.push({ button: b, enabled: tool.enabled, pressed: tool.pressed });
     }
     // The tool strip takes the rest of the row; the wheel scrolls it sideways when the tools overflow.
@@ -1841,6 +1872,9 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
           { label: 'Appearance: System', run: () => void this.store.setAppTheme('system'), checked: () => this.store.appTheme === 'system' },
           { label: 'Appearance: Light', run: () => void this.store.setAppTheme('light'), checked: () => this.store.appTheme === 'light' },
           { label: 'Appearance: Dark', run: () => void this.store.setAppTheme('dark'), checked: () => this.store.appTheme === 'dark' },
+          '-',
+          { label: 'Window Frame: Built-in', run: () => void this.setWindowFrame('app'), checked: () => this.store.windowFrame === 'app' },
+          { label: 'Window Frame: System', run: () => void this.setWindowFrame('system'), checked: () => this.store.windowFrame === 'system' },
           '-',
           { label: 'Demo Screen', run: () => this.openDemo() },
           { label: 'Demo Screen Size 24x80 / 27x132', run: () => t()?.toggleScreenSize(), enabled: () => !!t()?.isDemo },
@@ -1970,6 +2004,13 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       if (!(ev.target instanceof Node) || !bar.contains(ev.target)) this.closeMenus();
     });
     window.addEventListener('blur', () => this.closeMenus());
+  }
+
+  /** View > Window Frame: who draws the title bar. A window keeps the frame it was made with. */
+  private async setWindowFrame(frame: 'app' | 'system'): Promise<void> {
+    if (this.store.windowFrame === frame) return;
+    await this.store.setWindowFrame(frame);
+    this.notify(`Window frame: ${frame === 'app' ? 'built-in' : 'system'}. It changes when ${APP_NAME} is started again.`);
   }
 
   private cycle(step: number): void {

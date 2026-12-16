@@ -258,6 +258,11 @@ interface WailsRuntime {
   /** Files dropped on the window (paths resolved by the host). */
   OnFileDrop(callback: (x: number, y: number, paths: string[]) => void, useDropTarget: boolean): void;
   WindowSetTitle(title: string): void;
+  /** The window's own buttons, for the title bar the page draws (src/desktop/titleBar.ts). */
+  WindowMinimise(): void;
+  WindowToggleMaximise(): void;
+  WindowClose(): void;
+  WindowIsMaximised(): Promise<boolean>;
   /** Opens a URL in the default browser (the Go OpenURL is used for host-driven links). */
   OpenURL(url: string): void;
   Quit(): void;
@@ -283,6 +288,10 @@ const runtime: WailsRuntime = {
   EventsOn: (name, callback) => Events.On(name, (ev) => callback(ev.data)),
   OnFileDrop: (callback) => void Events.On('files:dropped', (ev) => callback(0, 0, (ev.data as string[] | null) ?? [])),
   WindowSetTitle: (title) => void Window.SetTitle(title),
+  WindowMinimise: () => void Window.Minimise(),
+  WindowToggleMaximise: () => void Window.ToggleMaximise(),
+  WindowClose: () => void Window.Close(),
+  WindowIsMaximised: () => Window.IsMaximised(),
   OpenURL: (url) => void Browser.OpenURL(url),
   Quit: () => void Application.Quit(),
 };

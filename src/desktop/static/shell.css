@@ -73,6 +73,167 @@ input {
   color: inherit;
 }
 
+/* --- title bar: the top row of the window (see src/desktop/titleBar.ts) --- */
+#titlebar {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  height: 30px;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+/* Our own frame: the row is taller, and it moves the window wherever nothing else acts. */
+.frame-app #titlebar {
+  height: 34px;
+  --wails-draggable: drag;
+}
+
+.frame-app #titlebar .menu,
+.frame-app #titlebar button,
+.frame-app #title-tools,
+.frame-app #window-controls {
+  --wails-draggable: no-drag;
+}
+
+/* macOS draws its three buttons into the row: room for them. */
+#titlebar.with-lights {
+  padding-left: 78px;
+}
+
+#title-icon {
+  flex: none;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  margin: 0 4px 0 10px;
+  pointer-events: none;
+}
+
+#title-icon[hidden],
+#title-text[hidden],
+#window-controls[hidden] {
+  display: none;
+}
+
+#titlebar #menubar {
+  flex: none;
+  align-items: center;
+  padding: 0 2px;
+  background: transparent;
+  border-bottom: 0;
+}
+
+/* The window's title: what is left of the row, and the part that is always free to drag. */
+#title-text {
+  flex: 1 1 0;
+  min-width: 24px;
+  padding: 0 14px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 33px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.72;
+}
+
+#title-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 0 6px;
+}
+
+.title-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 5px;
+  color: var(--chrome-fg);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: default;
+}
+
+.title-tool:hover {
+  background: var(--chrome-hover);
+}
+
+.title-tool .label {
+  display: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* A newer release exists: the update tool becomes a green button that says so. */
+.title-tool.update-available {
+  padding: 0 10px 0 7px;
+  color: #ffffff;
+  background: #1f8a43;
+  border-color: #1f8a43;
+}
+
+.title-tool.update-available:hover {
+  background: #25a04f;
+}
+
+.title-tool.update-available .label {
+  display: inline;
+}
+
+.title-tool.update-available svg * {
+  stroke: #ffffff;
+}
+
+#window-controls {
+  display: flex;
+  flex: none;
+}
+
+#window-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 100%;
+  padding: 0;
+  color: var(--chrome-fg);
+  background: transparent;
+  border: 0;
+  cursor: default;
+}
+
+#window-controls button:hover {
+  background: var(--chrome-hover);
+}
+
+#window-controls #win-close:hover {
+  color: #ffffff;
+  background: #c42b1c;
+}
+
+#window-controls svg {
+  width: 10px;
+  height: 10px;
+  overflow: visible;
+}
+
+#win-max .restore,
+#window-controls.maximised #win-max .max {
+  display: none;
+}
+
+#window-controls.maximised #win-max .restore {
+  display: inline;
+}
+
 /* --- menu bar --- */
 #menubar {
   display: flex;
@@ -1449,6 +1610,29 @@ dialog.modal.icon-list .list-rows li .text {
   cursor: default;
 }
 
+/* Attn, SysRq and Reset say what they are in words that can be read. */
+#toolbar .tool.tool-text {
+  width: auto;
+  min-width: 46px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border-color: var(--chrome-border);
+}
+
+#toolbar .tool.tool-attn {
+  color: #c4372c;
+}
+
+#toolbar .tool.tool-sysreq {
+  color: var(--tab-accent);
+}
+
+#toolbar .tool.tool-reset {
+  color: #2e9b48;
+}
+
 #toolbar .tool:hover:not(:disabled) {
   background: var(--chrome-hover);
   border-color: var(--chrome-border);
@@ -1463,10 +1647,8 @@ dialog.modal.icon-list .list-rows li .text {
   opacity: 0.35;
 }
 
-/* Check for updates: green and softly pulsing when a newer release exists. */
-#toolbar .tool.update-available {
-  color: #2fbf5b;
-  border-color: #2fbf5b;
+/* Check for updates: softly pulsing when a newer release exists. */
+.title-tool.update-available {
   box-shadow: 0 0 6px 1px rgba(47, 191, 91, 0.75);
   animation: update-pulse 2s ease-in-out infinite;
 }
@@ -1478,7 +1660,7 @@ dialog.modal.icon-list .list-rows li .text {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #toolbar .tool.update-available {
+  .title-tool.update-available {
     animation: none;
   }
 }

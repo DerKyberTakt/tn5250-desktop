@@ -11,7 +11,17 @@
 <title>TN5250 Terminal</title>
 </head>
 <body>
-<nav id="menubar" role="menubar" aria-label="Main menu"></nav>
+<header id="titlebar">
+  <img id="title-icon" src="appicon.png" alt="" draggable="false">
+  <nav id="menubar" role="menubar" aria-label="Main menu"></nav>
+  <div id="title-text" aria-hidden="true"></div>
+  <div id="title-tools" role="toolbar" aria-label="Application"></div>
+  <div id="window-controls" role="group" aria-label="Window">
+    <button id="win-min" type="button" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10" fill="none" stroke="currentColor"/></svg></button>
+    <button id="win-max" type="button" title="Maximize" aria-label="Maximize"><svg class="max" viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor"/></svg><svg class="restore" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5v-2h7v7h-2M.5 2.5h7v7h-7z" fill="none" stroke="currentColor"/></svg></button>
+    <button id="win-close" type="button" title="Close" aria-label="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0l10 10M10 0 0 10" fill="none" stroke="currentColor"/></svg></button>
+  </div>
+</header>
 <div id="tabrow">
   <div id="tabbar" role="tablist" aria-label="Sessions"></div>
   <div id="pane-tabs" role="tablist" aria-label="Split pane tab" hidden></div>

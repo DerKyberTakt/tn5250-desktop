@@ -30,6 +30,12 @@ interface SettingsFile {
   checkForUpdates?: boolean;
   /** View > Appearance: follow the system, or force light / dark. */
   appTheme?: AppTheme;
+  /**
+   * View > Window Frame: 'system' gives the windows the operating system's title bar back.
+   * Absent: the app's own title bar. The Go side reads it when it makes a window
+   * (frameFromSettings in windows.go).
+   */
+  windowFrame?: 'system';
   /** Host and user of the last IFS sign-on, to fill the dialog (the password is in the credential store). */
   ifsLast?: { host: string; user: string };
   /** Which USER@host passwords are saved in the credential store (names only, no passwords). */
@@ -75,6 +81,7 @@ export class Store {
       lastSession: typeof parsed.lastSession === 'string' ? parsed.lastSession : undefined,
       checkForUpdates: typeof parsed.checkForUpdates === 'boolean' ? parsed.checkForUpdates : undefined,
       appTheme: APP_THEMES.includes(parsed.appTheme as AppTheme) ? parsed.appTheme : undefined,
+      windowFrame: parsed.windowFrame === 'system' ? 'system' : undefined,
       credentials: Array.isArray(parsed.credentials)
         ? parsed.credentials.filter((c) => typeof c?.user === 'string' && typeof c?.host === 'string').map((c) => ({ user: c.user, host: c.host }))
         : undefined,
@@ -232,6 +239,16 @@ export class Store {
   async setAppTheme(theme: AppTheme): Promise<void> {
     if (this.appTheme === theme) return;
     this.file.appTheme = theme === 'system' ? undefined : theme;
+    await this.persist();
+  }
+
+  get windowFrame(): 'app' | 'system' {
+    return this.file.windowFrame === 'system' ? 'system' : 'app';
+  }
+
+  async setWindowFrame(frame: 'app' | 'system'): Promise<void> {
+    if (this.windowFrame === frame) return;
+    this.file.windowFrame = frame === 'system' ? 'system' : undefined;
     await this.persist();
   }
 
