@@ -8,10 +8,10 @@
 			"FileVersion": "0.3.12",
 			"ProductVersion": "0.3.12",
 			"CompanyName": "DerKyberTakt",
-			"FileDescription": "5250 terminal emulator for IBM i",
+			"FileDescription": "5250 Terminal Emulator for IBM i",
 			"LegalCopyright": "Copyright (c) 2026 Kyle Ward. MIT License.",
 			"ProductName": "TN5250 Terminal",
-			"Comments": "5250 terminal emulator for IBM i"
+			"Comments": "5250 Terminal Emulator for IBM i"
 		}
 	}
 }

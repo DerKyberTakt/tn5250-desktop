@@ -319,7 +319,7 @@ jobs:
           Installed-Size: $size
           Maintainer: DerKyberTakt <DerKyberTakt@users.noreply.github.com>
           Homepage: https://github.com/DerKyberTakt/tn5250-desktop
-          Description: 5250 terminal emulator for IBM i
+          Description: 5250 Terminal Emulator for IBM i
            TN5250 Terminal connects to IBM i (AS/400) systems over telnet or TLS with the
            keyboard and look of IBM i Access Client Solutions, and browses the IFS.
           EOF

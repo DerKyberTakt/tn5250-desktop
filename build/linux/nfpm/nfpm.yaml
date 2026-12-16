@@ -10,7 +10,7 @@ version: "0.3.12"
 section: "default"
 priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
-description: "5250 terminal emulator for IBM i"
+description: "5250 Terminal Emulator for IBM i"
 vendor: "DerKyberTakt"
 homepage: "https://wails.io"
 license: "MIT"

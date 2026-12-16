@@ -31,7 +31,7 @@ func main() {
 	wails := application.New(application.Options{
 		Name:        "TN5250 Terminal",
 		Logger:      errorLogger(os.Stderr),
-		Description: "5250 terminal emulator for IBM i",
+		Description: "5250 Terminal Emulator for IBM i",
 		Icon:        icon,
 		Services:    []application.Service{application.NewService(app)},
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets)},

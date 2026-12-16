@@ -9,9 +9,9 @@ info:
   companyName: "DerKyberTakt"
   productName: "TN5250 Terminal"
   productIdentifier: "io.github.derkybertakt.tn5250-desktop"
-  description: "5250 terminal emulator for IBM i"
+  description: "5250 Terminal Emulator for IBM i"
   copyright: "Copyright (c) 2026 Kyle Ward. MIT License."
-  comments: "5250 terminal emulator for IBM i"
+  comments: "5250 Terminal Emulator for IBM i"
   version: "0.3.12"
 
 dev_mode:

@@ -5,7 +5,7 @@
 		<key>CFBundleExecutable</key>
 		<string>tn5250-terminal</string>
 		<key>CFBundleGetInfoString</key>
-		<string>5250 terminal emulator for IBM i</string>
+		<string>5250 Terminal Emulator for IBM i</string>
 		<key>CFBundleIconFile</key>
 		<string>icons</string>
 		<key>CFBundleIdentifier</key>
