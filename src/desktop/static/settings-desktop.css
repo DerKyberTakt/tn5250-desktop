@@ -210,3 +210,356 @@
     transition: none;
   }
 }
+
+/* =====================================================================================
+   BUTTONS 0.4 (Luminous): the page's buttons are action buttons. A light on the bottom edge
+   breathes at rest and rises through the button on hover; a press flashes. This block comes
+   last and replaces the keycap look above; sizes, margins and border widths stay as they were.
+   Idle motion is opacity and transform on one pseudo-element per button.
+   ===================================================================================== */
+:root {
+  --lum-top: 58%;
+}
+
+:root[data-theme="light"] {
+  --lum-top: 40%;
+}
+
+:root :is(
+  .buttons button.primary,
+  .buttons button.secondary,
+  .buttons button.danger,
+  .keyboard td.assign button,
+  .keyboard button.secondary,
+  .keyboard .kb-toolbar button.secondary,
+  .vk-bar button.primary,
+  .vk-bar button.secondary,
+  .filerow button,
+  .row button.secondary,
+  .buttonrow button.small
+) {
+  --lum: var(--lum-tone, var(--tab-accent));
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--chrome-fg);
+  background: var(--vscode-button-secondaryBackground);
+  border-color: var(--chrome-border);
+  border-radius: 7px;
+  box-shadow: none;
+  text-shadow: none;
+  transform: none;
+  animation: none;
+  transition: transform 0.12s ease, border-color 0.25s ease, color 0.2s ease;
+}
+
+:root :is(.buttons button.primary, .vk-bar button.primary) {
+  background: color-mix(in srgb, var(--lum) 30%, var(--vscode-button-secondaryBackground));
+  border-color: color-mix(in srgb, var(--lum) 50%, var(--chrome-border));
+}
+
+:root .buttons button.danger {
+  --lum-tone: #e5534b;
+}
+
+:root :is(
+  .buttons button.primary,
+  .buttons button.secondary,
+  .buttons button.danger,
+  .keyboard td.assign button,
+  .keyboard button.secondary,
+  .keyboard .kb-toolbar button.secondary,
+  .vk-bar button.primary,
+  .vk-bar button.secondary,
+  .filerow button,
+  .row button.secondary,
+  .buttonrow button.small
+)::before {
+  content: "";
+  position: absolute;
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 105%;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to top, color-mix(in srgb, var(--lum) var(--lum-top), transparent), color-mix(in srgb, var(--lum) 16%, transparent) 55%, transparent);
+  transform: translateY(72%);
+  opacity: 0;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.35s ease, filter 0.15s ease;
+}
+
+:root :is(.buttons button.primary, .vk-bar button.primary)::before {
+  transform: translateY(58%);
+  opacity: 0.5;
+}
+
+:root :is(
+  .buttons button.primary,
+  .buttons button.secondary,
+  .buttons button.danger,
+  .keyboard td.assign button,
+  .keyboard button.secondary,
+  .keyboard .kb-toolbar button.secondary,
+  .vk-bar button.primary,
+  .vk-bar button.secondary,
+  .filerow button,
+  .row button.secondary,
+  .buttonrow button.small
+)::after {
+  content: "";
+  position: absolute;
+  top: auto;
+  left: 10%;
+  right: 10%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--lum);
+  box-shadow: 0 0 10px 2px var(--lum);
+  opacity: 0.25;
+  transform: scaleX(0.6);
+  animation: lum-breathe 4.2s ease-in-out infinite;
+}
+
+:root :is(.buttons button.primary, .vk-bar button.primary)::after {
+  height: 3px;
+  box-shadow: 0 0 14px 3px var(--lum);
+  animation-duration: 3.2s;
+}
+
+:root :is(.buttons button, .keyboard td.assign button, .filerow button, .row button.secondary):nth-child(even)::after {
+  animation-delay: -2.1s;
+}
+
+@keyframes lum-breathe {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scaleX(0.55);
+  }
+
+  50% {
+    opacity: 0.95;
+    transform: scaleX(1);
+  }
+}
+
+:root :is(
+  .buttons button.primary,
+  .buttons button.secondary,
+  .buttons button.danger,
+  .keyboard td.assign button,
+  .keyboard button.secondary,
+  .keyboard .kb-toolbar button.secondary,
+  .vk-bar button.primary,
+  .vk-bar button.secondary,
+  .filerow button,
+  .row button.secondary,
+  .buttonrow button.small
+):is(:hover, :focus-visible):not(:disabled) {
+  color: var(--chrome-fg);
+  text-shadow: none;
+  box-shadow: none;
+  transform: none;
+  border-color: color-mix(in srgb, var(--lum) 60%, var(--chrome-border));
+}
+
+:root :is(
+  .buttons button.primary,
+  .buttons button.secondary,
+  .buttons button.danger,
+  .keyboard td.assign button,
+  .keyboard button.secondary,
+  .keyboard .kb-toolbar button.secondary,
+  .vk-bar button.primary,
+  .vk-bar button.secondary,
+  .filerow button,
+  .row button.secondary,
+  .buttonrow button.small
+):is(:hover, :focus-visible):not(:disabled)::before {
+  transform: none;
+  opacity: 1;
+}
+
+:root :is(
+  .buttons button.primary,
+  .buttons button.secondary,
+  .buttons button.danger,
+  .keyboard td.assign button,
+  .keyboard button.secondary,
+  .keyboard .kb-toolbar button.secondary,
+  .vk-bar button.primary,
+  .vk-bar button.secondary,
+  .filerow button,
+  .row button.secondary,
+  .buttonrow button.small
+):is(:hover, :focus-visible):not(:disabled)::after {
+  animation-duration: 1.6s;
+}
+
+:root :is(
+  .buttons button.primary,
+  .buttons button.secondary,
+  .buttons button.danger,
+  .keyboard td.assign button,
+  .keyboard button.secondary,
+  .keyboard .kb-toolbar button.secondary,
+  .vk-bar button.primary,
+  .vk-bar button.secondary,
+  .filerow button,
+  .row button.secondary,
+  .buttonrow button.small
+):focus-visible {
+  outline: 2px solid var(--tab-accent);
+  outline-offset: 2px;
+}
+
+:root :is(
+  .buttons button.primary,
+  .buttons button.secondary,
+  .buttons button.danger,
+  .keyboard td.assign button,
+  .keyboard button.secondary,
+  .keyboard .kb-toolbar button.secondary,
+  .vk-bar button.primary,
+  .vk-bar button.secondary,
+  .filerow button,
+  .row button.secondary,
+  .buttonrow button.small
+):active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow: none;
+  animation: lum-flash 0.4s ease-out;
+}
+
+:root :is(
+  .buttons button.primary,
+  .buttons button.secondary,
+  .buttons button.danger,
+  .keyboard td.assign button,
+  .keyboard button.secondary,
+  .keyboard .kb-toolbar button.secondary,
+  .vk-bar button.primary,
+  .vk-bar button.secondary,
+  .filerow button,
+  .row button.secondary,
+  .buttonrow button.small
+):active:not(:disabled)::before {
+  filter: brightness(1.35);
+}
+
+@keyframes lum-flash {
+  0% {
+    box-shadow: 0 0 0 0 var(--lum), 0 0 18px 2px var(--lum);
+  }
+
+  100% {
+    box-shadow: 0 0 0 7px transparent, 0 0 0 0 transparent;
+  }
+}
+
+:root :is(
+  .buttons button.primary,
+  .buttons button.secondary,
+  .buttons button.danger,
+  .keyboard td.assign button,
+  .keyboard button.secondary,
+  .keyboard .kb-toolbar button.secondary,
+  .vk-bar button.primary,
+  .vk-bar button.secondary,
+  .filerow button,
+  .row button.secondary,
+  .buttonrow button.small
+):disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+  box-shadow: none;
+  animation: none;
+}
+
+:root :is(
+  .buttons button.primary,
+  .buttons button.secondary,
+  .buttons button.danger,
+  .keyboard td.assign button,
+  .keyboard button.secondary,
+  .keyboard .kb-toolbar button.secondary,
+  .vk-bar button.primary,
+  .vk-bar button.secondary,
+  .filerow button,
+  .row button.secondary,
+  .buttonrow button.small
+):disabled::before,
+:root :is(
+  .buttons button.primary,
+  .buttons button.secondary,
+  .buttons button.danger,
+  .keyboard td.assign button,
+  .keyboard button.secondary,
+  .keyboard .kb-toolbar button.secondary,
+  .vk-bar button.primary,
+  .vk-bar button.secondary,
+  .filerow button,
+  .row button.secondary,
+  .buttonrow button.small
+):disabled::after {
+  animation: none;
+  opacity: 0;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root :is(
+    .buttons button.primary,
+    .buttons button.secondary,
+    .buttons button.danger,
+    .keyboard td.assign button,
+    .keyboard button.secondary,
+    .keyboard .kb-toolbar button.secondary,
+    .vk-bar button.primary,
+    .vk-bar button.secondary,
+    .filerow button,
+    .row button.secondary,
+    .buttonrow button.small
+  ),
+  :root :is(
+    .buttons button.primary,
+    .buttons button.secondary,
+    .buttons button.danger,
+    .keyboard td.assign button,
+    .keyboard button.secondary,
+    .keyboard .kb-toolbar button.secondary,
+    .vk-bar button.primary,
+    .vk-bar button.secondary,
+    .filerow button,
+    .row button.secondary,
+    .buttonrow button.small
+  )::before,
+  :root :is(
+    .buttons button.primary,
+    .buttons button.secondary,
+    .buttons button.danger,
+    .keyboard td.assign button,
+    .keyboard button.secondary,
+    .keyboard .kb-toolbar button.secondary,
+    .vk-bar button.primary,
+    .vk-bar button.secondary,
+    .filerow button,
+    .row button.secondary,
+    .buttonrow button.small
+  )::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  :root :is(.buttons button, .keyboard td.assign button, .keyboard button.secondary, .vk-bar button, .filerow button, .row button.secondary, .buttonrow button.small)::after {
+    opacity: 0.45;
+    transform: none;
+  }
+}
+/* end BUTTONS 0.4 */

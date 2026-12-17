@@ -1,0 +1,637 @@
+/*
+ * Buttons: the three looks chosen for 0.4. Loaded last, so everything here wins by order and by
+ * selectors at least as specific as the rules it replaces. CSS only.
+ *   Action buttons (text)      : "Luminous"   a light under the button breathes at rest and rises on hover.
+ *   Icon buttons (24 px icons) : "Icon trace" no circle; the icon's own strokes redraw on hover.
+ *   Key buttons (.keycap)      : "Key cap 3D" a real key with travel; the legend glows at rest.
+ * Idle motion is transform + opacity on one pseudo-element per button (no border or text repaint).
+ */
+
+/* =====================================================================================
+   1. ACTION BUTTONS: Luminous
+   ===================================================================================== */
+:root {
+  --lum-top: 58%;
+}
+
+:root[data-theme="light"] {
+  --lum-top: 40%;
+}
+
+:root :is(
+  #quick button,
+  #side-new,
+  #side-previous,
+  #empty-actions button:not(.keycap),
+  button.sql-connect,
+  dialog.modal button.plain,
+  .ifs-message button,
+  dialog.modal.macro-editor .chip .card button.small
+) {
+  --lum: var(--tab-accent);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--chrome-fg);
+  background: var(--btn-face, var(--chrome-hover));
+  border: 1px solid var(--chrome-border);
+  border-radius: 8px;
+  cursor: pointer;
+  filter: none;
+  animation: none;
+  transition: transform 0.12s ease, border-color 0.25s ease, color 0.2s ease;
+}
+
+/* The stronger variant: one per window (Go, Connect…, Done). */
+:root :is(
+  #quick button[type="submit"],
+  button.sql-connect,
+  dialog.modal.macro-editor .chip .card button.primary
+) {
+  background: color-mix(in srgb, var(--lum) 30%, var(--btn-face, var(--chrome-hover)));
+  border-color: color-mix(in srgb, var(--lum) 50%, var(--chrome-border));
+}
+
+/* The light that rises through the button. */
+:root :is(
+  #quick button,
+  #side-new,
+  #side-previous,
+  #empty-actions button:not(.keycap),
+  button.sql-connect,
+  dialog.modal button.plain,
+  .ifs-message button,
+  dialog.modal.macro-editor .chip .card button.small
+)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 105%;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to top, color-mix(in srgb, var(--lum) var(--lum-top), transparent), color-mix(in srgb, var(--lum) 16%, transparent) 55%, transparent);
+  transform: translateY(72%);
+  opacity: 0;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.35s ease, filter 0.15s ease;
+}
+
+:root :is(
+  #quick button[type="submit"],
+  button.sql-connect,
+  dialog.modal.macro-editor .chip .card button.primary
+)::before {
+  transform: translateY(58%);
+  opacity: 0.5;
+}
+
+/* The breathing line on the bottom edge: opacity and width (compositor only). */
+:root :is(
+  #quick button,
+  #side-new,
+  #side-previous,
+  #empty-actions button:not(.keycap),
+  button.sql-connect,
+  dialog.modal button.plain,
+  .ifs-message button,
+  dialog.modal.macro-editor .chip .card button.small
+)::after {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--lum);
+  box-shadow: 0 0 10px 2px var(--lum);
+  opacity: 0.25;
+  transform: scaleX(0.6);
+  animation: lum-breathe 4.2s ease-in-out infinite;
+}
+
+:root :is(#quick button[type="submit"], button.sql-connect, dialog.modal.macro-editor .chip .card button.primary)::after {
+  height: 3px;
+  box-shadow: 0 0 14px 3px var(--lum);
+  animation-duration: 3.2s;
+}
+
+/* Neighbours do not breathe in step. */
+:root :is(#empty-actions button:not(.keycap), #quick button, #side-new, dialog.modal button.plain):nth-child(even)::after {
+  animation-delay: -2.1s;
+}
+
+@keyframes lum-breathe {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scaleX(0.55);
+  }
+
+  50% {
+    opacity: 0.95;
+    transform: scaleX(1);
+  }
+}
+
+/* Hover and keyboard focus: the light rises, the line breathes faster. */
+:root :is(
+  #quick button,
+  #side-new,
+  #side-previous,
+  #empty-actions button:not(.keycap),
+  button.sql-connect,
+  dialog.modal button.plain,
+  .ifs-message button,
+  dialog.modal.macro-editor .chip .card button.small
+):is(:hover, :focus-visible):not(:disabled) {
+  background: var(--btn-face, var(--chrome-hover));
+  border-color: color-mix(in srgb, var(--lum) 60%, var(--chrome-border));
+  animation: none !important;
+}
+
+:root :is(
+  #quick button[type="submit"],
+  button.sql-connect,
+  dialog.modal.macro-editor .chip .card button.primary
+):is(:hover, :focus-visible):not(:disabled) {
+  background: color-mix(in srgb, var(--lum) 30%, var(--btn-face, var(--chrome-hover)));
+}
+
+:root :is(
+  #quick button,
+  #side-new,
+  #side-previous,
+  #empty-actions button:not(.keycap),
+  button.sql-connect,
+  dialog.modal button.plain,
+  .ifs-message button,
+  dialog.modal.macro-editor .chip .card button.small
+):is(:hover, :focus-visible):not(:disabled)::before {
+  transform: none;
+  opacity: 1;
+}
+
+:root :is(
+  #quick button,
+  #side-new,
+  #side-previous,
+  #empty-actions button:not(.keycap),
+  button.sql-connect,
+  dialog.modal button.plain,
+  .ifs-message button,
+  dialog.modal.macro-editor .chip .card button.small
+):is(:hover, :focus-visible):not(:disabled)::after {
+  animation-duration: 1.6s;
+}
+
+:root :is(
+  #quick button,
+  #side-new,
+  #side-previous,
+  #empty-actions button:not(.keycap),
+  button.sql-connect,
+  dialog.modal button.plain,
+  .ifs-message button,
+  dialog.modal.macro-editor .chip .card button.small
+):focus-visible {
+  outline: 2px solid var(--tab-accent);
+  outline-offset: 2px;
+}
+
+/* Press: the light flashes. */
+:root :is(
+  #quick button,
+  #side-new,
+  #side-previous,
+  #empty-actions button:not(.keycap),
+  button.sql-connect,
+  dialog.modal button.plain,
+  .ifs-message button,
+  dialog.modal.macro-editor .chip .card button.small
+):active:not(:disabled) {
+  transform: scale(0.97);
+  animation: lum-flash 0.4s ease-out !important;
+}
+
+:root :is(
+  #quick button,
+  #side-new,
+  #side-previous,
+  #empty-actions button:not(.keycap),
+  button.sql-connect,
+  dialog.modal button.plain,
+  .ifs-message button,
+  dialog.modal.macro-editor .chip .card button.small
+):active:not(:disabled)::before {
+  filter: brightness(1.35);
+}
+
+@keyframes lum-flash {
+  0% {
+    box-shadow: 0 0 0 0 var(--lum), 0 0 18px 2px var(--lum);
+  }
+
+  100% {
+    box-shadow: 0 0 0 7px transparent, 0 0 0 0 transparent;
+  }
+}
+
+/* Disabled: flat and still. */
+:root :is(
+  #quick button,
+  #side-new,
+  #side-previous,
+  #empty-actions button:not(.keycap),
+  button.sql-connect,
+  dialog.modal button.plain,
+  .ifs-message button,
+  dialog.modal.macro-editor .chip .card button.small
+):disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+  animation: none !important;
+  box-shadow: none;
+}
+
+:root :is(
+  #quick button,
+  #side-new,
+  #side-previous,
+  #empty-actions button:not(.keycap),
+  button.sql-connect,
+  dialog.modal button.plain,
+  .ifs-message button,
+  dialog.modal.macro-editor .chip .card button.small
+):disabled::before,
+:root :is(
+  #quick button,
+  #side-new,
+  #side-previous,
+  #empty-actions button:not(.keycap),
+  button.sql-connect,
+  dialog.modal button.plain,
+  .ifs-message button,
+  dialog.modal.macro-editor .chip .card button.small
+):disabled::after {
+  animation: none;
+  opacity: 0;
+  transition: none;
+}
+
+/* =====================================================================================
+   2. KEY BUTTONS: Key cap 3D
+   ===================================================================================== */
+:root button.keycap {
+  --travel: 4px;
+  --side: color-mix(in srgb, #000 46%, var(--key-bg));
+  isolation: isolate;
+  background: linear-gradient(180deg, color-mix(in srgb, #ffffff 18%, var(--key-bg)), var(--key-bg) 58%, color-mix(in srgb, #000000 9%, var(--key-bg)));
+  border-color: color-mix(in srgb, var(--key-ink) 38%, var(--key-bg));
+  border-top-color: color-mix(in srgb, #ffffff 42%, var(--key-bg));
+  box-shadow:
+    0 var(--travel) 0 var(--side),
+    0 calc(var(--travel) + 4px) 10px -2px rgb(0 0 0 / 45%),
+    inset 0 1px 0 rgb(255 255 255 / 26%);
+  transform: none;
+  transition: transform 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+
+:root button.keycap.small {
+  --travel: 2px;
+  box-shadow:
+    0 var(--travel) 0 var(--side),
+    0 calc(var(--travel) + 3px) 7px -2px rgb(0 0 0 / 45%),
+    inset 0 1px 0 rgb(255 255 255 / 26%);
+}
+
+/* The hit area covers the lift and the base, so a pointer on an edge does not flicker. */
+:root button.keycap::after {
+  top: -6px;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+}
+
+/* The legend's glow: a soft light behind the letters that swells and fades. */
+:root button.keycap::before {
+  content: "";
+  position: absolute;
+  inset: 3px 6px;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 55%, color-mix(in srgb, var(--key-hot) 55%, transparent), transparent 72%);
+  opacity: 0.1;
+  animation: key-glow 3.8s ease-in-out infinite;
+}
+
+:root button.keycap:nth-child(even)::before {
+  animation-delay: -1.9s;
+}
+
+@keyframes key-glow {
+  0%,
+  100% {
+    opacity: 0.08;
+    transform: scale(0.88);
+  }
+
+  50% {
+    opacity: 0.75;
+    transform: scale(1.08);
+  }
+}
+
+:root button.keycap span {
+  text-shadow: 0 0 5px color-mix(in srgb, var(--key-hot) 32%, transparent);
+}
+
+:root button.keycap:is(:hover, :focus-visible):not(:disabled) {
+  transform: translateY(-1.5px);
+  box-shadow:
+    0 calc(var(--travel) + 1.5px) 0 var(--side),
+    0 calc(var(--travel) + 7px) 14px -2px rgb(0 0 0 / 50%),
+    inset 0 1px 0 rgb(255 255 255 / 34%);
+}
+
+:root button.keycap.small:is(:hover, :focus-visible):not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    0 calc(var(--travel) + 1px) 0 var(--side),
+    0 calc(var(--travel) + 5px) 9px -2px rgb(0 0 0 / 50%),
+    inset 0 1px 0 rgb(255 255 255 / 34%);
+}
+
+:root button.keycap:is(:hover, :focus-visible):not(:disabled) span {
+  color: var(--key-hot);
+  text-shadow: 0 0 9px var(--key-hot);
+}
+
+:root button.keycap:focus-visible {
+  outline: 2px solid var(--key-hot);
+  outline-offset: 3px;
+}
+
+:root button.keycap:active:not(:disabled),
+:root button.keycap.small:active:not(:disabled) {
+  transform: translateY(var(--travel));
+  box-shadow:
+    0 0 0 var(--side),
+    0 1px 3px rgb(0 0 0 / 45%),
+    inset 0 1px 0 rgb(255 255 255 / 10%);
+  transition-duration: 0.05s;
+}
+
+:root button.keycap:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+  box-shadow:
+    0 var(--travel) 0 var(--side),
+    inset 0 1px 0 rgb(255 255 255 / 20%);
+}
+
+:root button.keycap:disabled::before {
+  animation: none;
+  opacity: 0;
+}
+
+:root button.keycap:disabled span {
+  color: var(--key-ink);
+  text-shadow: none;
+}
+
+/* =====================================================================================
+   3. ICON BUTTONS: Icon trace
+   ===================================================================================== */
+:root .icon-actions button.act {
+  position: relative;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+:root .icon-actions button.act:not(.green):not(.yellow):not(.red):not(.blue) {
+  --act-color: var(--tab-accent);
+  --act-glow: color-mix(in srgb, var(--tab-accent) 70%, transparent);
+}
+
+/* The circle goes. */
+:root .icon-actions button.act .ring {
+  display: none;
+}
+
+:root .icon-actions button.act:focus-visible {
+  outline: 2px solid var(--tab-accent);
+  outline-offset: 0;
+}
+
+/* Strokes redraw in the tone of the button. */
+:root .icon-actions button.act:is(:hover, :focus-visible):not(:disabled) :is(g.shape, .lid) :is(path, circle, rect) {
+  stroke-dasharray: 80;
+  animation: act-draw 0.65s ease both;
+}
+
+/* Solid shapes (play, stop, record) come in with a pop instead. */
+:root .icon-actions button.act:is(:hover, :focus-visible):not(:disabled) :is(path, rect, circle).shape {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation: act-pop 0.45s var(--spring, cubic-bezier(0.34, 1.56, 0.64, 1)) both;
+}
+
+@keyframes act-draw {
+  from {
+    stroke-dashoffset: 80;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes act-pop {
+  from {
+    transform: scale(0.55);
+    opacity: 0.25;
+  }
+
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Each icon makes its own small move after the draw. */
+:root .icon-actions button.act:is(.play, .playAll):is(:hover, :focus-visible):not(:disabled) .shape {
+  animation: act-pop 0.45s var(--spring, ease-out) both, act-nudge-x 0.7s ease-in-out 0.4s;
+}
+
+:root .icon-actions button.act.record:is(:hover, :focus-visible):not(:disabled) .shape {
+  animation: act-pop 0.45s var(--spring, ease-out) both, act-beat 0.8s ease-in-out 0.4s;
+}
+
+:root .icon-actions button.act:is(.back, .up, .fetchMore, .fetchAll, .refresh, .history, .find, .copy, .save, .saveAs):is(:hover, :focus-visible):not(:disabled) g.shape {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+}
+
+:root .icon-actions button.act.back:is(:hover, :focus-visible):not(:disabled) g.shape {
+  animation: act-nudge-x-neg 0.7s ease-in-out 0.25s;
+}
+
+:root .icon-actions button.act.up:is(:hover, :focus-visible):not(:disabled) g.shape {
+  animation: act-nudge-y-neg 0.7s ease-in-out 0.25s;
+}
+
+:root .icon-actions button.act:is(.fetchMore, .fetchAll):is(:hover, :focus-visible):not(:disabled) g.shape {
+  animation: act-nudge-y 0.7s ease-in-out 0.25s;
+}
+
+:root .icon-actions button.act.refresh:is(:hover, :focus-visible):not(:disabled) g.shape {
+  animation: act-spin 0.7s cubic-bezier(0.3, 1.2, 0.5, 1) 0.15s;
+}
+
+:root .icon-actions button.act.history:is(:hover, :focus-visible):not(:disabled) g.shape {
+  animation: act-spin-back 0.7s cubic-bezier(0.3, 1.2, 0.5, 1) 0.15s;
+}
+
+:root .icon-actions button.act.find:is(:hover, :focus-visible):not(:disabled) g.shape {
+  animation: act-wiggle 0.7s ease-in-out 0.25s;
+}
+
+:root .icon-actions button.act:is(.copy, .save, .saveAs):is(:hover, :focus-visible):not(:disabled) g.shape {
+  animation: act-hop 0.6s ease-in-out 0.3s;
+}
+
+@keyframes act-nudge-x {
+  50% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes act-nudge-x-neg {
+  50% {
+    transform: translateX(-3px);
+  }
+}
+
+@keyframes act-nudge-y {
+  50% {
+    transform: translateY(2.5px);
+  }
+}
+
+@keyframes act-nudge-y-neg {
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes act-beat {
+  50% {
+    transform: scale(1.25);
+  }
+}
+
+@keyframes act-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes act-spin-back {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes act-wiggle {
+  25% {
+    transform: rotate(-12deg);
+  }
+
+  65% {
+    transform: rotate(10deg);
+  }
+}
+
+@keyframes act-hop {
+  45% {
+    transform: translateY(-2px);
+  }
+}
+
+/* Disabled: no colour, no motion. */
+:root .icon-actions button.act:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+:root .icon-actions button.act:disabled *,
+:root .icon-actions button.act:disabled:hover * {
+  animation: none !important;
+  filter: none;
+}
+
+:root .icon-actions button.act:disabled:hover .shape,
+:root .icon-actions button.act:disabled:hover .lid {
+  color: inherit;
+}
+
+/* =====================================================================================
+   Reduced motion: states change at once.
+   ===================================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  :root :is(
+    #quick button,
+    #side-new,
+    #side-previous,
+    #empty-actions button:not(.keycap),
+    button.sql-connect,
+    dialog.modal button.plain,
+    .ifs-message button,
+    dialog.modal.macro-editor .chip .card button.small
+  ),
+  :root :is(
+    #quick button,
+    #side-new,
+    #side-previous,
+    #empty-actions button:not(.keycap),
+    button.sql-connect,
+    dialog.modal button.plain,
+    .ifs-message button,
+    dialog.modal.macro-editor .chip .card button.small
+  )::before,
+  :root :is(
+    #quick button,
+    #side-new,
+    #side-previous,
+    #empty-actions button:not(.keycap),
+    button.sql-connect,
+    dialog.modal button.plain,
+    .ifs-message button,
+    dialog.modal.macro-editor .chip .card button.small
+  )::after,
+  :root button.keycap,
+  :root button.keycap::before,
+  :root .icon-actions button.act,
+  :root .icon-actions button.act * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  :root :is(#quick button, #side-new, #side-previous, #empty-actions button:not(.keycap), button.sql-connect, dialog.modal button.plain, .ifs-message button, dialog.modal.macro-editor .chip .card button.small)::after {
+    opacity: 0.45;
+    transform: none;
+  }
+
+  :root button.keycap::before {
+    opacity: 0.3;
+  }
+}
