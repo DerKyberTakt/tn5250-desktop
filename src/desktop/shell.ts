@@ -147,7 +147,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       const letter = Array.from(e.tab.title)[0] ?? '';
       return { title: e.tab.title, letter, status: e.tab.status, picture: screenPicture(e.tab.frame, 460, 260) };
     }
-    return { title: e.tab.title, icon: ICONS[e.kind === 'ifs' ? 'ifs' : e.kind === 'sql' ? 'sql' : e.kind === 'settings' ? 'settings' : 'viewer'] };
+    return { title: e.tab.title, icon: this.iconOf(e) };
   }
 
   private ghostAt: Point | undefined;
@@ -943,7 +943,6 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     const before = pinned(this.layout);
     const now = pinned(next);
     this.layout = next;
-    let returned = false;
     for (const e of before) {
       if (now.includes(e)) continue;
       const pane = this.panes.get(e);
@@ -952,23 +951,27 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       this.frames.append(e.tab.frame);
       e.tab.frame.classList.toggle('active', e === this.active);
       pane?.remove();
-      returned = true;
     }
     for (const e of now) {
       if (this.panes.has(e)) continue;
+      // The tab stays in its bar (in the group at the far left); the pane has a slim head of its own,
+      // which gives the pane the keyboard on a press and drags as the tab does.
       const pane = el('section', 'pane');
       const head = el('div', 'pane-head');
-      head.setAttribute('role', 'tablist');
       const frames = el('div', 'pane-frames');
       pane.append(head, frames);
-      head.append(e.button);
       frames.append(e.tab.frame);
       e.button.classList.add('in-pane');
       e.tab.frame.classList.add('active');
       this.panes.set(e, pane);
+      head.addEventListener('mousedown', (ev) => {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        e.tab.focus();
+      });
+      (e.kind === 'terminal' ? this.drag : this.toolDrag).attach(e, head);
     }
-    // The bars hold the tabs without a pane, in the entries' order.
-    if (returned) for (const e of this.entries) if (!now.includes(e)) this.barOf(e).append(e.button);
+    this.orderBars();
     // The tab in front got a pane: another session takes the tabbed area, else whatever has no pane.
     if (this.active && now.includes(this.active)) {
       const free = (e: Entry): boolean => !now.includes(e);
@@ -1015,6 +1018,59 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       const p = at ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       void waterRipple(this.work, { x: Math.max(area.left, Math.min(p.x, area.right)), y: Math.max(area.top, Math.min(p.y, area.bottom)) });
     }
+  }
+
+  /**
+   * The bars: first the tabs that stand in panes, as one group at the far left (a bracket round
+   * them, look.css), then the others in their order.
+   */
+  private orderBars(): void {
+    const grouped = pinned(this.layout);
+    for (const bar of [this.tabbar, this.toolstrip]) {
+      const mine = (e: Entry): boolean => this.barOf(e) === bar;
+      const group = grouped.filter(mine);
+      const rest = this.entries.filter((e) => mine(e) && !grouped.includes(e));
+      for (const e of [...group, ...rest]) bar.append(e.button);
+      group.forEach((e, i) => {
+        e.button.classList.toggle('group-first', i === 0);
+        e.button.classList.toggle('group-last', i === group.length - 1);
+      });
+      for (const e of rest) e.button.classList.remove('group-first', 'group-last', 'has-keyboard');
+    }
+  }
+
+  private iconOf(entry: Entry): string {
+    return ICONS[entry.kind === 'ifs' ? 'ifs' : entry.kind === 'sql' ? 'sql' : entry.kind === 'settings' ? 'settings' : 'viewer'];
+  }
+
+  /** The slim head of a pane: what stands in it, and the two ways out (back among the tabs, close). */
+  private renderPaneHead(entry: Entry): void {
+    const head = this.panes.get(entry)?.querySelector<HTMLElement>(':scope > .pane-head');
+    if (!head) return;
+    const name = el('span', 'pane-name');
+    if (entry.kind === 'terminal') {
+      const first = Array.from(entry.tab.title)[0] ?? '';
+      name.append(el('span', `letter ${entry.tab.status}`, first), entry.tab.title.slice(first.length));
+    } else {
+      const icon = el('span', 'tool-icon');
+      icon.innerHTML = this.iconOf(entry);
+      name.append(icon, entry.tab.title);
+    }
+    head.title = `${entry.tab.title}: drag it as you would its tab`;
+    const key = (cls: string, title: string, run: () => void): HTMLButtonElement => {
+      const b = el('button', `pane-key ${cls}`);
+      b.type = 'button';
+      b.title = title;
+      b.setAttribute('aria-label', title);
+      b.addEventListener('mousedown', (ev) => ev.stopPropagation());
+      b.addEventListener('click', run);
+      return b;
+    };
+    const back = key('back', 'Back among the tabs (unsplit)', () => this.unpinTab(entry));
+    back.innerHTML = ICONS.unsplit;
+    const close = key('shut', 'Close', () => void this.close(entry));
+    close.textContent = '×';
+    head.replaceChildren(name, back, close);
   }
 
   /**
@@ -1144,7 +1200,10 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       const e = a ? this.entries.find((x) => x.tab.frame === a || x.tab.frame.contains(a)) : undefined;
       if (!e || e === this.keyboardEntry) return;
       this.keyboardEntry = e;
-      for (const [entry, pane] of this.panes) pane.classList.toggle('has-keyboard', entry === e);
+      for (const [entry, pane] of this.panes) {
+        pane.classList.toggle('has-keyboard', entry === e);
+        entry.button.classList.toggle('has-keyboard', entry === e);
+      }
       this.refresh();
     };
     document.addEventListener('focusin', look);
@@ -1225,7 +1284,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     } else {
       b.classList.add('tooltab');
       const icon = el('span', 'tool-icon');
-      icon.innerHTML = ICONS[entry.kind === 'ifs' ? 'ifs' : entry.kind === 'sql' ? 'sql' : entry.kind === 'settings' ? 'settings' : 'viewer'];
+      icon.innerHTML = this.iconOf(entry);
       b.append(icon);
     }
     const label = el('span', 'label');
@@ -1254,9 +1313,10 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       b.append(split);
     }
     b.append(close);
-    const shown = entry === this.active || this.pinnedIn(entry);
-    b.classList.toggle('active', shown);
-    b.setAttribute('aria-selected', String(shown));
+    // Lit is the tab in front; the tabs of the panes are marked as their group.
+    b.classList.toggle('active', entry === this.active);
+    b.setAttribute('aria-selected', String(entry === this.active || this.pinnedIn(entry)));
+    this.renderPaneHead(entry);
   }
 
   private activate(entry: Entry): void {
@@ -1271,7 +1331,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     for (const e of this.entries) {
       const shown = e === entry || this.pinnedIn(e);
       e.tab.frame.classList.toggle('active', shown);
-      e.button.classList.toggle('active', shown);
+      e.button.classList.toggle('active', e === entry);
       e.button.setAttribute('aria-selected', String(shown));
     }
     if (previous !== entry) entry.button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -1440,10 +1500,10 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     // One tab needs no tab bar (the window title names it); it appears with the second tab,
     // or as soon as there is another window to drag the tab to.
     const windows = new Set(this.registry.map((t) => t.window)).add(this.windowName);
-    const sessions = this.entries.filter((e) => e.kind === 'terminal' && !this.pinnedIn(e)).length;
+    const sessions = this.entries.filter((e) => e.kind === 'terminal').length;
     this.tabbar.hidden = sessions === 0 || (sessions < 2 && windows.size < 2 && !pinned(this.layout).length);
     this.tabrow.hidden = this.tabbar.hidden;
-    this.toolstrip.classList.toggle('has-tools', this.entries.some((e) => e.kind !== 'terminal' && !this.pinnedIn(e)));
+    this.toolstrip.classList.toggle('has-tools', this.entries.some((e) => e.kind !== 'terminal'));
     // One session has no tab: a tool page in front of it gets a bar that leads back.
     this.backEntry = backTarget({
       tabBarHidden: this.tabbar.hidden,

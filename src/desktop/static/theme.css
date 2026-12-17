@@ -144,3 +144,31 @@ body.enhanced #oia .pill:hover {
     transition: none;
   }
 }
+
+/*
+ * A session with little room (a pane of four, a small window): the status row is one slim line, as a
+ * classic emulator has it, so the screen keeps the height. Desktop only.
+ */
+@media (max-height: 520px), (max-width: 560px) {
+  #oia,
+  body.enhanced #oia {
+    gap: 8px;
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 15px;
+    background: var(--oia-bg, #101010);
+    border-top: 1px solid rgb(255 255 255 / 10%);
+  }
+
+  body.enhanced #oia .pill,
+  body.enhanced #oia .pill:hover {
+    padding: 0 2px;
+    border: 0;
+    border-radius: 0;
+    font-size: 11px;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    transform: none;
+  }
+}

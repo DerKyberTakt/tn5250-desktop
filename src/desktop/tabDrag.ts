@@ -437,10 +437,11 @@ export class TabDrag<T> {
   constructor(private readonly host: DragHost<T>) {}
 
   /** Call for every tab button once it is in the bar. */
-  attach(item: T): void {
-    const button = this.host.buttonOf(item);
+  /** `source`: another element that drags the item as its tab does (the head of the pane it stands in). */
+  attach(item: T, source?: HTMLElement): void {
+    const button = source ?? this.host.buttonOf(item);
     button.addEventListener('pointerdown', (ev) => {
-      if (ev.button !== 0 || (ev.target instanceof HTMLElement && ev.target.closest('.close'))) return;
+      if (ev.button !== 0 || (ev.target instanceof HTMLElement && ev.target.closest('.close, .pane-key'))) return;
       const rect = button.getBoundingClientRect();
       this.press = { item, start: { x: ev.clientX, y: ev.clientY }, pointerId: ev.pointerId, button, grabDX: ev.clientX - rect.left, startIndex: this.host.items().indexOf(item) };
       this.dragging = false;
