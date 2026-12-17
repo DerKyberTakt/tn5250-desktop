@@ -1735,3 +1735,344 @@ dialog.modal button.link:hover {
 .pane-key.shut:hover {
   background: color-mix(in srgb, #e5534b 32%, transparent);
 }
+
+/* ---------------------------------------------------------------------------------------
+   The connections panel floats over the work area (nothing is resized when it comes and goes).
+   --------------------------------------------------------------------------------------- */
+#main {
+  position: relative;
+}
+
+#sidebar {
+  position: absolute;
+  z-index: 40;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  border-right: 0;
+  border-radius: 0 12px 12px 0;
+  background: color-mix(in srgb, var(--side-bg) 86%, transparent);
+  box-shadow:
+    1px 0 0 var(--glass-edge),
+    inset 0 1px 0 var(--glass-shine),
+    18px 0 40px -18px rgb(0 0 0 / 65%);
+  backdrop-filter: blur(14px) saturate(1.3);
+}
+
+/* With no tab open the panel stands beside the first words, not over them. */
+#main:has(> #sidebar:not([hidden])) #empty {
+  padding-left: 230px;
+}
+
+/* A connection's row: the name, and under it the address. Under the pointer the address turns over
+   into what a double click does, and the row glows in the accent with two quick flashes, as a double
+   click would be. */
+#sessions li {
+  padding: 0;
+}
+
+#sessions li:hover,
+#sessions li.selected {
+  background: transparent;
+  color: inherit;
+}
+
+#sessions li.group,
+#sessions li.none {
+  padding: 5px 8px;
+}
+
+#sessions li.child {
+  padding: 3px 8px;
+}
+
+#sessions li.child:hover {
+  background: var(--glass-strong);
+}
+
+#sessions ul.children {
+  margin: 2px 0 4px;
+  padding: 0 0 0 10px;
+}
+
+#sessions li.child.tool .tool-icon svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+#sessions .conn {
+  position: relative;
+  padding: 5px 8px;
+  border-radius: 8px;
+  transition: background-color 0.15s ease, box-shadow 0.2s ease;
+}
+
+#sessions li.selected > .conn {
+  background: color-mix(in srgb, var(--lit) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit) 40%, transparent);
+}
+
+#sessions .conn .name {
+  font-weight: 600;
+}
+
+#sessions .conn .host {
+  position: relative;
+  display: block;
+  height: 1.4em;
+  overflow: hidden;
+  opacity: 0.65;
+  perspective: 180px;
+  transition: opacity 0.2s ease;
+}
+
+#sessions .conn .host .addr,
+#sessions .conn .host .hint {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  backface-visibility: hidden;
+  transition: transform 0.36s var(--settle), opacity 0.24s ease;
+}
+
+#sessions .conn .host .hint {
+  color: var(--lit);
+  font-weight: 600;
+  opacity: 0;
+  transform: rotateX(-90deg);
+}
+
+#sessions .conn:hover {
+  background: color-mix(in srgb, var(--lit) 10%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--lit) 55%, transparent),
+    0 0 14px -5px var(--lit);
+  animation: conn-double 2.3s ease-out infinite;
+}
+
+#sessions .conn:hover .host {
+  opacity: 1;
+}
+
+#sessions .conn:hover .host .addr {
+  opacity: 0;
+  transform: rotateX(90deg);
+}
+
+#sessions .conn:hover .host .hint {
+  opacity: 1;
+  transform: rotateX(0deg);
+}
+
+@keyframes conn-double {
+  0%,
+  10%,
+  22%,
+  100% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--lit) 55%, transparent),
+      0 0 14px -5px var(--lit);
+  }
+
+  5%,
+  16% {
+    box-shadow:
+      inset 0 0 0 1px var(--lit),
+      0 0 20px 0 var(--lit);
+  }
+}
+
+/* The slim rail: out of the left edge under the pointer while the panel is shut, over the work area. */
+#rail-edge {
+  position: absolute;
+  z-index: 35;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 7px;
+}
+
+#sidebar:not([hidden]) ~ #rail-edge,
+#sidebar:not([hidden]) ~ #rail {
+  display: none;
+}
+
+#rail {
+  position: absolute;
+  z-index: 38;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: 40px;
+  padding: 8px 0;
+  border-radius: 0 11px 11px 0;
+  background: color-mix(in srgb, var(--side-bg) 80%, transparent);
+  box-shadow:
+    1px 0 0 var(--glass-edge),
+    12px 0 26px -14px rgb(0 0 0 / 65%);
+  backdrop-filter: blur(12px) saturate(1.3);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-104%);
+  transition: transform 0.22s var(--settle), opacity 0.16s ease;
+}
+
+#rail.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+.rail-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.rail-conn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-top: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--chrome-fg);
+  background: var(--glass-strong);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-edge),
+    inset 0 -2px 0 var(--tab-color, transparent);
+  cursor: default;
+  transition: box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.rail-conn:hover {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--lit) 55%, transparent),
+    0 0 14px -5px var(--lit);
+  animation: conn-double 2.3s ease-out infinite;
+}
+
+.rail-conn:active {
+  transform: scale(0.92);
+}
+
+.rail-tab {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 17px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--chrome-fg) 84%, transparent);
+  background: transparent;
+  cursor: default;
+}
+
+.rail-tab:hover {
+  background: var(--glass-strong);
+  color: var(--chrome-fg);
+}
+
+.rail-tab:not(.tool)::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--dot-idle);
+}
+
+.rail-tab.connected::after {
+  background: var(--dot-connected);
+}
+
+.rail-tab.connecting::after {
+  background: var(--dot-connecting);
+}
+
+.rail-tab.disconnected::after {
+  background: var(--dot-disconnected);
+}
+
+.rail-tab svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* The arrow in the middle: it opens the whole panel on a press, or when it is pulled to the right. */
+.rail-open {
+  position: absolute;
+  top: 50%;
+  right: -10px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 46px;
+  margin-top: -23px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: var(--chrome-fg);
+  background: color-mix(in srgb, var(--lit) 24%, var(--chrome-bg));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--lit) 60%, transparent),
+    0 0 12px -3px var(--lit);
+  cursor: e-resize;
+}
+
+#rail.open .rail-open svg {
+  animation: rail-nudge 1.3s ease-in-out infinite;
+}
+
+@keyframes rail-nudge {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translateX(-2px);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #rail,
+  #sessions .conn,
+  #sessions .conn .host .addr,
+  #sessions .conn .host .hint {
+    transition: none;
+  }
+
+  #sessions .conn:hover,
+  .rail-conn:hover,
+  #rail.open .rail-open svg {
+    animation: none;
+  }
+}

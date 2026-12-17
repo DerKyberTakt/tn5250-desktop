@@ -31,6 +31,7 @@ import { cleanName, macroImportPreview } from './macroImport';
 import { dragHandle, type HandleDrag } from './dragHandle';
 import { PRESET_PANES, isPinned, pin, pinAnywhere, pinned, placeOf, preset, single, swapIn, unpin, zoneAt, type Cell, type Layout, type Preset, type Rect, type Side } from './paneLayout';
 import { waterRipple } from './ripple';
+import { flyDrop } from './flyDrop';
 import { Glider } from './glider';
 import { startPreloader } from './preloader';
 import { MOON_DOTS, OFF_DOTS, ON_DOTS, SUN_DOTS, makeRocker, type Rocker } from './rocker';
@@ -182,6 +183,9 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   private readonly panes = new Map<Entry, HTMLElement>();
   /** The tab the keyboard is in: a pane's own tab, or the one in front. */
   private keyboardEntry: Entry | undefined;
+  /** The slim rail at the left edge, and the column of keys in it. */
+  private rail: HTMLElement | undefined;
+  private railList: HTMLElement | undefined;
   private readonly tabrow = byId<HTMLDivElement>('tabrow');
   private readonly empty = byId<HTMLDivElement>('empty');
   private readonly sidebar = byId<HTMLElement>('sidebar');
@@ -831,6 +835,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.frames.append(entry.tab.frame);
     this.renderTabButton(entry);
     (entry.kind === 'terminal' ? this.drag : this.toolDrag).attach(entry);
+    if (entry.kind === 'ifs' || entry.kind === 'sql') this.renderSessions();
     if (activate) this.activate(entry);
     else this.refresh();
   }
@@ -1198,7 +1203,10 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     const look = (): void => {
       const a = document.activeElement;
       const e = a ? this.entries.find((x) => x.tab.frame === a || x.tab.frame.contains(a)) : undefined;
-      if (!e || e === this.keyboardEntry) return;
+      if (!e) return;
+      // The panel floats over the work area: once the keyboard is in a tab again it is in the way, and goes.
+      if (!this.sidebar.hidden && !this.sidebar.classList.contains('sliding-out')) this.toggleConnections(false, true);
+      if (e === this.keyboardEntry) return;
       this.keyboardEntry = e;
       for (const [entry, pane] of this.panes) {
         pane.classList.toggle('has-keyboard', entry === e);
@@ -1377,6 +1385,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     const lone = pinned(this.layout)[0];
     if (lone && !this.entries.some((e) => !this.pinnedIn(e))) this.unpinTab(lone);
     if (this.keyboardEntry === entry) this.keyboardEntry = undefined;
+    if (entry.kind === 'ifs' || entry.kind === 'sql') this.renderSessions();
     if (!this.entries.length) this.sidebar.hidden = false;
     this.refresh();
     this.focusActive();
@@ -1962,6 +1971,9 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     byId<HTMLButtonElement>('backbar-go').addEventListener('click', () => {
       if (this.backEntry) this.activate(this.backEntry);
     });
+    // A press in the list must not take the keyboard from the session: it lost it and got it back, and flickered.
+    this.sessionList.addEventListener('mousedown', (ev) => ev.preventDefault());
+    this.buildRail();
   }
 
   /** The Connections tree: saved sessions with their open tabs (in every window) as children. */
@@ -1973,6 +1985,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     const tree = buildTree([...sessions, ...managed], this.registry);
     this.sessionList.replaceChildren();
     this.renderEmpty(sessions.length + managed.length === 0);
+    if (this.rail?.classList.contains('open')) this.renderRail();
     if (!sessions.length && !managed.length && !tree.others.length) {
       const first = el('li', 'none first', 'Create your first connection');
       first.title = 'No connection is saved yet: click to make one';
@@ -1980,28 +1993,28 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       this.sessionList.append(first);
       return;
     }
+    const tools = this.toolsByHost();
+    const select = (li: HTMLElement, index: number, name: string): void => {
+      this.selectedSession = index;
+      this.selectedManaged = name;
+      // The row is marked where it stands: drawing the list again would start its hover over.
+      for (const x of Array.from(this.sessionList.querySelectorAll('li.selected'))) x.classList.remove('selected');
+      li.classList.add('selected');
+    };
     for (const row of tree.rows.filter((r) => r.index < sessions.length)) {
       const r = row.profile;
       const i = row.index;
-      const li = el('li', i === this.selectedSession ? 'selected' : undefined, r.name || r.host || '(no host)');
-      const badge = tabsBadge(row);
-      if (badge) li.prepend(el('span', 'badge', badge));
-      li.append(el('small', undefined, r.host ? `${r.host}:${r.port}${r.tls ? ' TLS' : ''}` : 'not configured'));
-      li.title = 'Double-click to connect, right-click to edit';
-      li.addEventListener('click', () => {
-        this.selectedSession = i;
-        this.selectedManaged = '';
-        this.renderSessions();
-      });
-      li.addEventListener('dblclick', () => {
-        if (r.host) this.openSession(r);
-        else this.openSettings(i);
-      });
-      li.addEventListener('contextmenu', (ev) => {
+      const li = el('li', i === this.selectedSession ? 'selected' : undefined);
+      const head = this.connHead(r.name || r.host || '(no host)', r.host ? `${r.host}:${r.port}${r.tls ? ' TLS' : ''}` : 'not configured', r.host ? 'Double-click to connect' : 'Double-click to set up', tabsBadge(row));
+      head.addEventListener('click', () => select(li, i, ''));
+      head.addEventListener('dblclick', () => this.connectFrom(head, r, i));
+      head.addEventListener('contextmenu', (ev) => {
         ev.preventDefault();
         this.openSettings(i);
       });
-      if (row.tabs.length) li.append(this.renderChildren(row.tabs));
+      li.append(head);
+      const mine = tools.take(r.host);
+      if (row.tabs.length || mine.length) li.append(this.renderChildren(row.tabs, mine));
       this.sessionList.append(li);
     }
     const company = tree.rows.filter((r) => r.index >= sessions.length);
@@ -2012,30 +2025,181 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     }
     for (const row of company) {
       const r = row.profile;
-      const li = el('li', this.selectedSession < 0 && r.name === this.selectedManaged ? 'selected managed' : 'managed', r.name || r.host);
-      li.prepend(el('span', 'lock', '\u{1F512}'));
-      const badge = tabsBadge(row);
-      if (badge) li.prepend(el('span', 'badge', badge));
-      li.append(el('small', undefined, `${r.host}:${r.port}${r.tls ? ' TLS' : ''}`));
-      li.title = 'Set by your administrator. Double-click to connect, right-click for options';
-      li.addEventListener('click', () => {
-        this.selectedSession = -1;
-        this.selectedManaged = r.name;
-        this.renderSessions();
-      });
-      li.addEventListener('dblclick', () => this.openSession(r));
-      li.addEventListener('contextmenu', (ev) => {
+      const li = el('li', this.selectedSession < 0 && r.name === this.selectedManaged ? 'selected managed' : 'managed');
+      const head = this.connHead(r.name || r.host, `${r.host}:${r.port}${r.tls ? ' TLS' : ''}`, 'Double-click to connect', tabsBadge(row), true);
+      head.addEventListener('click', () => select(li, -1, r.name));
+      head.addEventListener('dblclick', () => this.connectFrom(head, r, -1));
+      head.addEventListener('contextmenu', (ev) => {
         ev.preventDefault();
         void this.managedSessionMenu(r);
       });
-      if (row.tabs.length) li.append(this.renderChildren(row.tabs));
+      li.append(head);
+      const mine = tools.take(r.host);
+      if (row.tabs.length || mine.length) li.append(this.renderChildren(row.tabs, mine));
       this.sessionList.append(li);
     }
-    if (tree.others.length) {
+    const rest = tools.rest();
+    if (tree.others.length || rest.length) {
       const li = el('li', 'group', 'Other connections');
-      li.append(this.renderChildren(tree.others));
+      li.append(this.renderChildren(tree.others, rest));
       this.sessionList.append(li);
     }
+  }
+
+  /**
+   * The head of a connection's row: its name, and under it the address. Under the pointer the address
+   * turns over into what a double click does, and the row glows (look.css), so no tooltip is needed.
+   */
+  private connHead(name: string, address: string, hint: string, badge: string, locked = false): HTMLElement {
+    const head = el('div', 'conn');
+    if (badge) head.append(el('span', 'badge', badge));
+    if (locked) head.append(el('span', 'lock', '\u{1F512}'));
+    head.append(el('span', 'name', name));
+    const line = el('small', 'host');
+    line.append(el('span', 'addr', address), el('span', 'hint', hint));
+    head.append(line);
+    return head;
+  }
+
+  /** The IFS and Run SQL Scripts tabs of this window by the host they work on, to stand under its connection. */
+  private toolsByHost(): { take(host: string): Entry[]; rest(): Entry[] } {
+    const left = new Set(this.entries.filter((e) => e.kind === 'ifs' || e.kind === 'sql'));
+    const hostOf = (e: Entry): string => (/ - (.+?)(?: \*)?$/.exec(e.tab.title)?.[1] ?? '').toLowerCase();
+    return {
+      take: (host) => {
+        const mine = host ? [...left].filter((e) => hostOf(e) === host.toLowerCase()) : [];
+        for (const e of mine) left.delete(e);
+        return mine;
+      },
+      rest: () => [...left],
+    };
+  }
+
+  /**
+   * Opens a connection from its row in the panel or its key in the rail: a drop leaves the row, flies to
+   * the middle of the work area, and waves run out from where it lands.
+   */
+  private connectFrom(source: HTMLElement, r: TerminalSettings, index: number): void {
+    if (!r.host) {
+      this.openSettings(index);
+      return;
+    }
+    const from = source.getBoundingClientRect();
+    this.openSession(r);
+    const area = this.work.getBoundingClientRect();
+    const to = { x: area.left + area.width / 2, y: area.top + area.height / 2 };
+    void flyDrop(from, to).then(() => waterRipple(this.work, to));
+  }
+
+  /**
+   * The slim rail: it comes out of the left edge when the pointer is there and the panel is shut, over
+   * the work area (nothing is resized). A key per connection (double click connects), under it the
+   * tabs that are open on it, and in the middle an arrow that opens the whole panel on a press or a pull.
+   */
+  private buildRail(): void {
+    const edge = el('div');
+    edge.id = 'rail-edge';
+    const rail = el('nav');
+    rail.id = 'rail';
+    rail.setAttribute('aria-label', 'Connections');
+    const list = el('div', 'rail-list');
+    const open = el('button', 'rail-open');
+    open.type = 'button';
+    open.title = 'Connections panel: press, or pull to the right';
+    open.setAttribute('aria-label', 'Open the connections panel');
+    open.innerHTML = '<svg viewBox="0 0 12 24" width="10" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6 6-6 6"/></svg>';
+    rail.append(list, open);
+    byId<HTMLElement>('main').append(edge, rail);
+    this.rail = rail;
+    this.railList = list;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show = (): void => {
+      clearTimeout(timer);
+      if (!this.sidebar.hidden || rail.classList.contains('open')) return;
+      this.renderRail();
+      rail.classList.add('open');
+    };
+    const hide = (after: number): void => {
+      clearTimeout(timer);
+      timer = setTimeout(() => rail.classList.remove('open'), after);
+    };
+    const panel = (): void => {
+      clearTimeout(timer);
+      rail.classList.remove('open');
+      if (this.sidebar.hidden) this.toggleConnections(true);
+    };
+    edge.addEventListener('mouseenter', show);
+    edge.addEventListener('mouseleave', () => hide(450));
+    rail.addEventListener('mouseenter', show);
+    rail.addEventListener('mouseleave', () => hide(320));
+    // A press on the rail must not take the keyboard from the session.
+    rail.addEventListener('mousedown', (ev) => ev.preventDefault());
+    open.addEventListener('click', panel);
+    open.addEventListener('pointerdown', (ev) => {
+      const x0 = ev.clientX;
+      const move = (m: PointerEvent): void => {
+        if (m.clientX - x0 < 24) return;
+        done();
+        panel();
+      };
+      const done = (): void => {
+        open.removeEventListener('pointermove', move);
+        open.removeEventListener('pointerup', done);
+        open.removeEventListener('pointercancel', done);
+      };
+      try {
+        open.setPointerCapture(ev.pointerId);
+      } catch {
+        // capture is best effort
+      }
+      open.addEventListener('pointermove', move);
+      open.addEventListener('pointerup', done);
+      open.addEventListener('pointercancel', done);
+    });
+  }
+
+  private renderRail(): void {
+    const list = this.railList;
+    if (!list) return;
+    const defaults = this.store.readDefaults();
+    const sessions = this.store.readSessions().map((s) => resolveSettings(defaults, s));
+    const managed = this.store.managedSessions();
+    const tree = buildTree([...sessions, ...managed], this.registry);
+    const tools = this.toolsByHost();
+    list.replaceChildren();
+    const tab = (t: RegistryEntry): HTMLElement => {
+      const b = el('button', `rail-tab ${t.status}`, t.letter || (Array.from(t.title)[0] ?? ''));
+      b.type = 'button';
+      b.title = t.window === this.windowName ? t.title : `${t.title} (other window)`;
+      b.addEventListener('click', () => this.showTab(t));
+      return b;
+    };
+    const tool = (e: Entry): HTMLElement => {
+      const b = el('button', 'rail-tab tool');
+      b.type = 'button';
+      b.title = e.tab.title;
+      b.innerHTML = this.iconOf(e);
+      b.addEventListener('click', () => this.activate(e));
+      return b;
+    };
+    for (const row of tree.rows) {
+      const r = row.profile;
+      const own = row.index < sessions.length;
+      const name = r.name || r.host || '?';
+      const b = el('button', 'rail-conn', name.replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 2).toUpperCase() || '?');
+      b.type = 'button';
+      b.title = r.host ? `${name} (${r.host}): double-click to connect` : `${name}: double-click to set up`;
+      const color = r.tabColor && /^#[0-9a-fA-F]{6}$/.test(r.tabColor) ? r.tabColor : '';
+      if (color) b.style.setProperty('--tab-color', color);
+      b.addEventListener('dblclick', () => this.connectFrom(b, r, own ? row.index : -1));
+      b.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        if (own) this.openSettings(row.index);
+        else void this.managedSessionMenu(r);
+      });
+      list.append(b, ...row.tabs.map(tab), ...tools.take(r.host).map(tool));
+    }
+    list.append(...tree.others.map(tab), ...tools.rest().map(tool));
   }
 
   /** Right-click on one of the administrator's sessions: connect, or take a copy of your own. */
@@ -2056,8 +2220,28 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     }
   }
 
-  private renderChildren(tabs: RegistryEntry[]): HTMLUListElement {
+  private renderChildren(tabs: RegistryEntry[], tools: Entry[] = []): HTMLUListElement {
     const ul = el('ul', 'children');
+    const quiet = (li: HTMLElement): void => {
+      li.addEventListener('dblclick', (ev) => ev.stopPropagation());
+      li.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
+    };
+    // The IFS and Run SQL Scripts tabs that work on this connection's host.
+    for (const e of tools) {
+      const li = el('li', 'child here tool');
+      const icon = el('span', 'tool-icon');
+      icon.innerHTML = this.iconOf(e);
+      li.append(icon, el('span', 'label', e.tab.title));
+      quiet(li);
+      li.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.activate(e);
+      });
+      ul.append(li);
+    }
     for (const t of tabs) {
       const here = t.window === this.windowName;
       const li = el('li', here ? 'child here' : 'child');
@@ -2265,7 +2449,8 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   // --- toolbar ---
 
   /** Shows or hides the connections panel (quick connect and saved sessions). */
-  private toggleConnections(show = this.sidebar.hidden): void {
+  private toggleConnections(show = this.sidebar.hidden, keepFocus = false): void {
+    this.rail?.classList.remove('open');
     // It slides in from the edge, and out again before it goes (shell.css; one short move, on the press only).
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     this.sidebar.classList.remove('sliding-in', 'sliding-out');
@@ -2283,14 +2468,14 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       this.sidebar.addEventListener('animationend', gone, { once: true });
       // The end of the move is not left to the animation alone: a page that never plays it must not keep the panel.
       setTimeout(gone, 300);
-      this.focusActive();
+      if (!keepFocus) this.focusActive();
       this.updateToolbar();
       return;
     } else {
       this.sidebar.hidden = true;
     }
     if (show) byId<HTMLInputElement>('quick-host').focus();
-    else this.focusActive();
+    else if (!keepFocus) this.focusActive();
     this.updateToolbar();
   }
 
