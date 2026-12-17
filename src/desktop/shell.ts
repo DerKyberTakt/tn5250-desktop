@@ -22,6 +22,7 @@ import { MAIN_WINDOW, windowNameFromUrl, type RegistryEntry, type ToWindow, type
 import { TerminalTab, type TabHost } from './remoteTab';
 import { buildTree, tabsBadge } from './sessionTree';
 import { TabDrag, reorderWithin, type DragHost, type Point, type DropZone } from './tabDrag';
+import { screenPicture, type TabCard } from './tabCard';
 import { backTarget } from './backBar';
 import { ACS_EMULATOR_DIR, HOD_FILTERS, credentialsToDrop, importMessage, importRows, mergeImported, nothingImported, readProfiles, unreadableNote, type FoundSession } from './importConnections';
 import { watchRecording, MacroRecorder, describeStep, macrosFromJson, macrosToJson, mergeMacros, newMacroId, runMacro, type Macro, type MacroTarget } from '../shared/macros';
@@ -112,8 +113,10 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     onMerge: (e, window, at) => void this.mergeTab(e, window, at),
     dropZone: (e, at) => this.dropZone(e, at),
     splash: (p, kind) => this.splash(p, kind),
+    card: (e) => this.dragCard(e),
     ghost: {
       prepare: () => void goApp().GhostPrepare().catch(() => undefined),
+      card: (json) => void goApp().GhostCard(json).catch(() => undefined),
       show: (label, x, y) => void goApp().GhostShow(label, this.store.appTheme, Math.round(x), Math.round(y)).catch((err: unknown) => this.log(`ghost: ${errorText(err)}`)),
       // At most one move per frame: the binding call is cheap but not free.
       move: (x, y) => {
@@ -131,6 +134,15 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     },
     log: (line) => this.log(line),
     };
+  }
+
+  /** What the card of a dragged tab shows: its title and, for a session, a small picture of its screen as it is now. */
+  private dragCard(e: Entry): TabCard {
+    if (e.kind === 'terminal') {
+      const letter = Array.from(e.tab.title)[0] ?? '';
+      return { title: e.tab.title, letter, status: e.tab.status, picture: screenPicture(e.tab.frame, 460, 260) };
+    }
+    return { title: e.tab.title, icon: ICONS[e.kind === 'ifs' ? 'ifs' : e.kind === 'sql' ? 'sql' : e.kind === 'settings' ? 'settings' : 'viewer'] };
   }
 
   private ghostAt: Point | undefined;

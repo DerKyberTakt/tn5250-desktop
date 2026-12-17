@@ -196,6 +196,8 @@ interface GoApp {
   GhostShow(label: string, theme: string, x: number, y: number): Promise<void>;
   GhostMove(x: number, y: number): Promise<void>;
   GhostHide(): Promise<void>;
+  /** The dragged tab's card as JSON (a TabCard), before GhostShow. */
+  GhostCard(card: string): Promise<void>;
   GhostLabel(): Promise<GhostInfo>;
   NetConnect(id: string, options: ConnectOptionsDto): Promise<void>;
   NetSend(id: string, base64: string): Promise<void>;

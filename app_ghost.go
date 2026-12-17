@@ -32,20 +32,25 @@ const (
 	wsExNoRedirectionBitmap = 0x00200000
 )
 
-// Where the droplet sits inside the ghost window (ghost.css: .ghost-page .tab-ghost), so the
-// window is placed with the droplet's corner at the pointer, like the in-page droplet.
+// The card (title over a picture of the tab's content, ghost.css: .tab-card) is 230 px wide and
+// about 170 px high and sits 40 px in from the window's top left corner (.ghost-page .tab-ghost),
+// leaving room for its shadow and the lean it takes from the pointer's speed. The pointer is at
+// (24, 16) inside the card, so the window is placed ghostDX / ghostDY (40 + 24, 40 + 16) up and
+// left of the pointer, like the in-page card.
 const (
-	ghostDX     = 12
-	ghostDY     = 14
-	ghostWidth  = 280
-	ghostHeight = 84
+	ghostDX     = 64
+	ghostDY     = 56
+	ghostWidth  = 320
+	ghostHeight = 280
 )
 
-// GhostInfo is what the ghost page shows: the tab's name and the app's appearance
-// ("system", "light" or "dark"), so the droplet matches the window it came out of.
+// GhostInfo is what the ghost page shows: the tab's name, the card (the tab's TabCard as JSON:
+// title, letter, state, picture; empty when the host has none) and the app's appearance
+// ("system", "light" or "dark"), so the card matches the window it came out of.
 type GhostInfo struct {
 	Label string `json:"label"`
 	Theme string `json:"theme"`
+	Card  string `json:"card,omitempty"`
 }
 
 type ghostState struct {
@@ -93,20 +98,40 @@ func (a *App) ghostWin() (*application.WebviewWindow, error) {
 
 // GhostPrepare creates the ghost window (hidden) so it is ready when the pointer leaves.
 func (a *App) GhostPrepare() error {
+	g := a.ghost()
+	g.mu.Lock()
+	g.info.Card = "" // the card of an earlier drag must not show for this one
+	g.mu.Unlock()
 	_, err := a.ghostWin()
 	return err
 }
 
-// GhostShow puts the droplet with the label at a screen point (DIPs, the page's screenX/Y),
+// GhostCard stores the dragged tab's card (a TabCard as JSON: title, letter, state, a picture as a
+// data: URL) with the ghost's info and sends it to the ghost page. The shell calls it before GhostShow.
+func (a *App) GhostCard(card string) error {
+	win, err := a.ghostWin()
+	if err != nil {
+		return err
+	}
+	g := a.ghost()
+	g.mu.Lock()
+	g.info.Card = card
+	info := g.info
+	g.mu.Unlock()
+	dispatch(win, "ghost:label", info)
+	return nil
+}
+
+// GhostShow puts the card (or, without one, the label) at a screen point (DIPs, the page's screenX/Y),
 // drawn for the app's appearance ("system", "light", "dark").
 func (a *App) GhostShow(label, theme string, x, y int) error {
 	win, err := a.ghostWin()
 	if err != nil {
 		return err
 	}
-	info := GhostInfo{Label: label, Theme: theme}
 	g := a.ghost()
 	g.mu.Lock()
+	info := GhostInfo{Label: label, Theme: theme, Card: g.info.Card}
 	g.info = info
 	g.mu.Unlock()
 	dispatch(win, "ghost:label", info)

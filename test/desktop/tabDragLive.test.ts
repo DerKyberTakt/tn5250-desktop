@@ -76,19 +76,20 @@ describe('tab drag: live shuffle', () => {
     fire(a, 'pointerdown', 20, 55);
     fire(a, 'pointermove', 23, 55); // under the threshold: nothing yet
     expect(drag.active).toBe(false);
-    fire(a, 'pointermove', 60, 55);
+    fire(a, 'pointermove', 45, 55);
     expect(drag.active).toBe(true);
     expect(a.classList.contains('dragging')).toBe(true);
     expect(host.ghost.prepare).toHaveBeenCalled();
-    expect(a.style.transform).toBe('translateX(40px)'); // grabbed 20 px in, pointer at 60
-    // Past the middle of B: A moves to the second place at once.
-    fire(a, 'pointermove', 170, 55);
+    expect(a.style.transform).toBe('translateX(25px)'); // grabbed 20 px in, pointer at 45
+    expect(order()).toEqual(['A', 'B', 'C']); // 25 px into B: not yet
+    // A third into B: A moves to the second place at once (it does not have to cover B first).
+    fire(a, 'pointermove', 55, 55);
     expect(host.live).toEqual([['A', 1]]);
     expect(order()).toEqual(['B', 'A', 'C']);
-    // Past C too.
-    fire(a, 'pointermove', 270, 55);
+    // A third into C too.
+    fire(a, 'pointermove', 160, 55);
     expect(order()).toEqual(['B', 'C', 'A']);
-    fire(a, 'pointerup', 270, 55);
+    fire(a, 'pointerup', 160, 55);
     expect(host.final).toEqual([['A', 2]]);
     expect(a.classList.contains('dragging')).toBe(false);
     expect(host.onDetach).not.toHaveBeenCalled();
@@ -98,7 +99,7 @@ describe('tab drag: live shuffle', () => {
     const { host, buttons, order, fire } = setup();
     const c = buttons.get('C') as HTMLElement;
     fire(c, 'pointerdown', 250, 55);
-    fire(c, 'pointermove', 120, 55);
+    fire(c, 'pointermove', 140, 55);
     expect(order()).toEqual(['A', 'C', 'B']);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(order()).toEqual(['A', 'B', 'C']);

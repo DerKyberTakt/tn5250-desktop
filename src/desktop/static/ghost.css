@@ -1,88 +1,325 @@
-/* The droplet that follows the pointer while a tab is dragged. Shared by the shell page (the
-   in-window ghost) and ghost.html (the window that follows the pointer outside). */
+/* The card that follows the pointer while a tab is dragged (title over a picture of the tab's content),
+   and the liquid neck that joins it to the bar while it is first pulled out. Shared by the shell page
+   (the in-window card) and ghost.html (the window that follows the pointer outside). Built by
+   src/desktop/tabCard.ts and src/desktop/tabDrag.ts. */
+
+/* The positioner: tabDrag.ts moves it with transform. The pointer is 24 px right and 16 px down from the
+   card's corner. */
 .tab-ghost {
   position: fixed;
-  top: -14px;
-  left: -12px;
+  top: -16px;
+  left: -24px;
   z-index: 100;
-  max-width: 220px;
-  padding: 5px 12px;
-  background: var(--tab-active-bg, #fff);
-  color: var(--chrome-fg, #222);
-  border: 1px solid var(--tab-accent, #2f7fd8);
-  border-radius: 4px 4px 0 0;
-  box-shadow: 0 4px 14px rgb(0 0 0 / 25%);
-  font: 13px/1.3 "Segoe UI", system-ui, sans-serif;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  width: 230px;
   pointer-events: none;
   will-change: transform;
-  transition: border-radius 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
-  animation: ghost-in 0.15s ease-out;
+  transition: opacity 0.18s ease;
 }
 
-/* Near the bar the tab itself moves; the ghost waits unseen. Outside the window, the ghost window shows it. */
+/* Near the bar the tab itself moves and the liquid joins it; the card waits unseen. Outside the window,
+   the ghost window shows it. */
 .tab-ghost.held,
 .tab-ghost.offscreen {
   opacity: 0;
 }
 
-.tab-ghost.free {
-  border-radius: 18px 18px 18px 4px;
-  box-shadow: 0 8px 22px rgb(0 0 0 / 32%);
+/* Cancelled: the card flies back to the tab's place (tabDrag.ts sets the transform) and shrinks into it. */
+.tab-ghost.fly {
+  transition: transform 0.3s cubic-bezier(0.5, 0, 0.75, 0.4), opacity 0.3s ease-in;
 }
 
-.tab-ghost.snap {
-  animation: ghost-snap 0.3s ease-out;
+.tab-card {
+  box-sizing: border-box;
+  width: 230px;
+  padding: 8px;
+  color: var(--chrome-fg, #1f1f1f);
+  font: 13px/1.3 "Segoe UI", system-ui, sans-serif;
+  background:
+    linear-gradient(var(--glass-shine, rgb(255 255 255 / 12%)), transparent 46%),
+    color-mix(in srgb, var(--chrome-bg, #ececec) 93%, transparent);
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1px var(--glass-edge, rgb(0 0 0 / 15%)),
+    inset 0 1px 0 var(--glass-shine, rgb(255 255 255 / 12%)),
+    0 22px 38px -12px rgb(0 0 0 / 46%),
+    0 6px 14px rgb(0 0 0 / 22%);
+  transform-origin: 24px 16px;
+  will-change: rotate, scale;
 }
 
-.tab-ghost.gone {
+/* It grows out of the blob under the pointer: a short spring. */
+.tab-ghost.snap .tab-card {
+  animation: card-grow 0.46s linear both;
+}
+
+/* Dropped (a detach, a merge, a drop zone): it shrinks into the drop point; cancelled: it shrinks as it flies back. */
+.tab-ghost.gone .tab-card {
+  scale: 0.15;
   opacity: 0;
-  scale: 0.2;
-  transition: opacity 0.25s ease, scale 0.25s ease-in;
+  transition: scale 0.26s ease-in, opacity 0.26s ease-in;
 }
 
-@keyframes ghost-in {
-  from {
+.tab-ghost.fly .tab-card {
+  scale: 0.25;
+  opacity: 0.4;
+  transition: scale 0.3s ease-in, opacity 0.3s ease-in;
+}
+
+.tab-card-head {
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 4px 6px;
+}
+
+.tab-card-title {
+  min-width: 0;
+  /* The box reaches a little below the text so the state dot under the letter is not cut off with the overflow. */
+  margin-block: -6px;
+  padding-block: 6px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A session's state: a small dot under its letter, as in the tab bar. */
+.tab-card-title .letter,
+.liquid-label .letter {
+  position: relative;
+}
+
+.tab-card-title .letter::after,
+.liquid-label .letter::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -3.5px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--dot-idle, #9a9a9a);
+}
+
+.tab-card-title .letter.connected::after,
+.liquid-label .letter.connected::after {
+  background: var(--dot-connected, #2e9b48);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--dot-connected, #2e9b48) 70%, transparent);
+}
+
+.tab-card-title .letter.connecting::after,
+.liquid-label .letter.connecting::after {
+  background: var(--dot-connecting, #d39b00);
+}
+
+.tab-card-title .letter.disconnected::after,
+.liquid-label .letter.disconnected::after {
+  background: var(--dot-disconnected, #c4372c);
+}
+
+.tab-card-pic {
+  position: relative;
+  box-sizing: border-box;
+  height: 124px;
+  overflow: hidden;
+  background: #0b0f0b;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--glass-edge, rgb(0 0 0 / 15%));
+}
+
+.tab-card-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+}
+
+.tab-card-pic.icon,
+.tab-card-pic.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--chrome-fg, #1f1f1f) 7%, transparent);
+}
+
+.tab-card-icon {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  opacity: 0.75;
+}
+
+.tab-card-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes card-grow {
+  0% {
+    scale: 0.22;
     opacity: 0;
   }
+  18% {
+    opacity: 1;
+  }
+  46% {
+    scale: 1.07;
+  }
+  68% {
+    scale: 0.975;
+  }
+  86% {
+    scale: 1.012;
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
 }
 
-@keyframes ghost-snap {
+/* ---------------------------------------------------------------------------------------
+   The liquid: while a tab is first pulled away from the bar, its slot, a blob under the pointer and
+   the neck between them are drawn in an overlay whose shapes go through a "goo" filter (blur, then
+   alpha contrast), so they run together as one liquid. The title is a separate layer, not filtered.
+   --------------------------------------------------------------------------------------- */
+.liquid {
+  --liquid-fill: color-mix(in srgb, var(--lit, var(--tab-accent, #1f5fa8)) 30%, color-mix(in srgb, var(--chrome-fg, #1f1f1f) 14%, var(--chrome-bg, #ececec)));
+  --liquid-rim: color-mix(in srgb, var(--lit, var(--tab-accent, #1f5fa8)) 72%, var(--chrome-bg, #ececec));
+  position: fixed;
+  inset: 0;
+  z-index: 98;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* The rim layer's shapes are stroked 3 px, so a 1.5 px rim shows all round the fill layer's. */
+.liquid-rim rect,
+.liquid-rim circle,
+.liquid-rim polygon {
+  fill: var(--liquid-rim);
+  stroke: var(--liquid-rim);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.liquid-fill rect,
+.liquid-fill circle,
+.liquid-fill polygon {
+  fill: var(--liquid-fill);
+}
+
+.liquid-label .tab-card-title {
+  font-weight: 400;
+}
+
+.liquid-label {
+  position: fixed;
+  z-index: 99;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 6px 0 10px;
+  overflow: hidden;
+  color: var(--chrome-fg, #1f1f1f);
+  font: 13px/1.3 "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The dragged tab is drawn by the liquid while it is pulled; when the liquid lets go it springs back into its slot. */
+.tab.liquid-hide {
+  opacity: 0 !important;
+}
+
+.tab.liquid-show {
+  animation: tab-recoil 0.4s linear;
+}
+
+@keyframes tab-recoil {
   0% {
-    scale: 1 1;
+    scale: 1.1 0.86;
+    opacity: 0;
   }
-  35% {
-    scale: 1.15 0.85;
+  22% {
+    scale: 0.95 1.08;
+    opacity: 1;
   }
-  65% {
-    scale: 0.92 1.08;
+  50% {
+    scale: 1.03 0.98;
+  }
+  75% {
+    scale: 0.99 1.01;
   }
   100% {
     scale: 1 1;
   }
 }
 
-/* ghost.html: the whole window is the droplet, on nothing. The offsets match app_ghost.go
-   (ghostDX / ghostDY), so the droplet's corner stays at the pointer across the window edge. */
+/* ghost.html: the whole window is the card, on nothing. The card sits 40 px in from the corner and the pointer
+   24 px / 16 px into it, which is what app_ghost.go's ghostDX / ghostDY (64 / 56) place the window by. This page
+   loads neither shell.css nor look.css, so it carries the few variables the card reads, for both schemes. */
 .ghost-page {
+  --chrome-bg: #ececec;
+  --chrome-fg: #1f1f1f;
+  --tab-accent: #1f5fa8;
+  --lit: #1f5fa8;
+  --glass-edge: color-mix(in srgb, #1f1f1f 15%, transparent);
+  --glass-shine: color-mix(in srgb, #ffffff 70%, transparent);
+  --dot-connected: #2e9b48;
+  --dot-connecting: #d39b00;
+  --dot-disconnected: #c4372c;
+  --dot-idle: #9a9a9a;
   margin: 0;
   background: transparent;
   overflow: hidden;
 }
 
-.ghost-page .tab-ghost {
-  position: fixed;
-  top: 14px;
-  left: 12px;
-  animation: ghost-in 0.15s ease-out;
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ghost-page {
+    --chrome-bg: #2b2b2b;
+    --chrome-fg: #e0e0e0;
+    --tab-accent: #4d8fd8;
+    --lit: #4d8fd8;
+    --glass-edge: color-mix(in srgb, #e0e0e0 15%, transparent);
+    --glass-shine: color-mix(in srgb, #ffffff 13%, transparent);
+  }
 }
 
+:root[data-theme="dark"] .ghost-page {
+  --chrome-bg: #2b2b2b;
+  --chrome-fg: #e0e0e0;
+  --tab-accent: #4d8fd8;
+  --lit: #4d8fd8;
+  --glass-edge: color-mix(in srgb, #e0e0e0 15%, transparent);
+  --glass-shine: color-mix(in srgb, #ffffff 13%, transparent);
+}
+
+.ghost-page .tab-ghost {
+  top: 40px;
+  left: 40px;
+}
+
+/* Reduced motion: a plain card follows the pointer; no growing, lean, wobble or flight. */
 @media (prefers-reduced-motion: reduce) {
   .tab-ghost,
-  .tab-ghost.snap {
-    animation: none;
+  .tab-ghost.fly {
     transition: none;
+  }
+
+  .tab-ghost.snap .tab-card {
+    animation: none;
+  }
+
+  .tab-ghost.gone .tab-card,
+  .tab-ghost.fly .tab-card {
+    transition: none;
+  }
+
+  .tab.liquid-show {
+    animation: none;
   }
 }
