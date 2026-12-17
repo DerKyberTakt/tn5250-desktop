@@ -172,3 +172,41 @@
 .main {
   overflow-x: hidden;
 }
+
+/* Text boxes as everywhere in the app (look.css has the same for the shell's own pages): a glass pill
+   with a shade inside its upper edge, a soft light in the accent while the keyboard is in it. Only the
+   frame is set; sizes and paddings stay as the pages have them. */
+:root :is(input[type='text'], input[type='number'], input[type='password'], input[type='search'], input.search, input.hex, select, textarea, .combo-input) {
+  border: 1px solid color-mix(in srgb, var(--chrome-fg) 15%, transparent);
+  border-radius: 9px;
+  background-color: color-mix(in srgb, var(--chrome-fg) 4%, var(--vscode-input-background));
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 30%),
+    0 1px 0 color-mix(in srgb, #ffffff 13%, transparent);
+  transition: border-color 0.15s ease, box-shadow 0.2s ease;
+}
+
+:root[data-theme="light"] :is(input[type='text'], input[type='number'], input[type='password'], input[type='search'], input.search, input.hex, select, textarea, .combo-input) {
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 10%),
+    0 1px 0 #ffffff;
+}
+
+:root :is(input[type='text'], input[type='number'], input[type='password'], input[type='search'], input.search, input.hex, select, textarea, .combo-input):hover {
+  border-color: color-mix(in srgb, var(--chrome-fg) 32%, transparent);
+}
+
+:root :is(input[type='text'], input[type='number'], input[type='password'], input[type='search'], input.search, input.hex, select, textarea, .combo-input):focus {
+  outline: none;
+  border-color: var(--tab-accent);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 24%),
+    0 0 0 3px color-mix(in srgb, var(--tab-accent) 26%, transparent),
+    0 8px 16px -10px var(--tab-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root :is(input, select, textarea, .combo-input) {
+    transition: none;
+  }
+}

@@ -1495,3 +1495,72 @@ dialog.modal button.link:hover {
     opacity: 1;
   }
 }
+
+/* ---------------------------------------------------------------------------------------
+   Text boxes: one family everywhere, after the IFS path bar. A glass pill with a shade inside
+   its upper edge; a soft light in the accent while the keyboard is in it. Only the frame is set
+   here (edge, corners, ground, light): sizes and paddings stay as each place has them.
+   The macro editor's name box and its chips keep their own look.
+   --------------------------------------------------------------------------------------- */
+#sidebar input:not([type="checkbox"]),
+.ifs-path,
+.ifsv-find-input,
+:is(dialog.modal, .sql, .ifs, .sql-history) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]), select, textarea) {
+  border: 1px solid var(--glass-edge);
+  border-radius: 9px;
+  background-color: color-mix(in srgb, var(--chrome-fg) 4%, var(--vscode-input-background));
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 30%),
+    0 1px 0 var(--glass-shine);
+  transition: border-color 0.15s ease, box-shadow 0.2s ease, background-color 0.15s ease;
+}
+
+:root[data-theme="light"] #sidebar input:not([type="checkbox"]),
+:root[data-theme="light"] .ifs-path,
+:root[data-theme="light"] .ifsv-find-input,
+:root[data-theme="light"] :is(dialog.modal, .sql, .ifs, .sql-history) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]), select, textarea) {
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 10%),
+    0 1px 0 #ffffff;
+}
+
+#sidebar input:not([type="checkbox"]),
+.ifs-path,
+.ifsv-find-input {
+  padding-inline: 9px;
+}
+
+#sidebar input:not([type="checkbox"]):hover,
+.ifs-path:hover,
+.ifsv-find-input:hover,
+:is(dialog.modal, .sql, .ifs, .sql-history) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]), select, textarea):hover {
+  border-color: color-mix(in srgb, var(--chrome-fg) 32%, transparent);
+}
+
+#sidebar input:not([type="checkbox"]):focus,
+.ifs-path:focus,
+.ifsv-find-input:focus,
+:is(dialog.modal, .sql, .ifs, .sql-history) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]), select, textarea):focus {
+  outline: none;
+  border-color: var(--lit);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 24%),
+    0 0 0 3px color-mix(in srgb, var(--lit) 26%, transparent),
+    0 8px 16px -10px var(--lit);
+}
+
+#sidebar input::placeholder,
+.ifs-path::placeholder,
+.ifsv-find-input::placeholder,
+:is(dialog.modal, .sql, .ifs, .sql-history) :is(input, textarea)::placeholder {
+  color: color-mix(in srgb, var(--chrome-fg) 46%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #sidebar input,
+  .ifs-path,
+  .ifsv-find-input,
+  :is(dialog.modal, .sql, .ifs, .sql-history) :is(input, select, textarea) {
+    transition: none;
+  }
+}
