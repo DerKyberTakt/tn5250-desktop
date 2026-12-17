@@ -35,8 +35,10 @@ export interface Rocker {
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** Every so often a few pixels come off the half that is not pressed; this long each time. */
-export const SPARK_EVERY_MS = 7000;
-export const SPARK_FOR_MS = 2100;
+export const SPARK_EVERY_MS = 3400;
+export const SPARK_FOR_MS = 2500;
+/** How many pixels leave a half in one go. */
+export const SPARKS = 6;
 
 /** The dot picture as an SVG element, one circle per '#'. */
 export function dotPicture(doc: Document, rows: string[]): SVGSVGElement {
@@ -86,7 +88,7 @@ export function makeRocker(doc: Document, o: RockerOptions): Rocker {
   for (const [, cls] of sides) {
     const sparks = doc.createElement('span');
     sparks.className = `rocker-sparks ${cls}`;
-    for (let i = 0; i < 4; i++) sparks.append(doc.createElement('i'));
+    for (let i = 0; i < SPARKS; i++) sparks.append(doc.createElement('i'));
     plate.append(sparks);
   }
   b.append(plate);
@@ -118,7 +120,7 @@ export function makeRocker(doc: Document, o: RockerOptions): Rocker {
     view.setTimeout(() => {
       spark();
       view.setInterval(spark, SPARK_EVERY_MS);
-    }, o.sparkAfter ?? SPARK_EVERY_MS);
+    }, o.sparkAfter ?? 1200);
   }
   return {
     element: b,

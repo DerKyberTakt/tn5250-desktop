@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Glider, gliderBox, travel } from '../../src/desktop/glider';
-import { MOON_DOTS, SPARK_EVERY_MS, SPARK_FOR_MS, SUN_DOTS, dotPicture, makeRocker } from '../../src/desktop/rocker';
+import { MOON_DOTS, SPARKS, SPARK_EVERY_MS, SPARK_FOR_MS, SUN_DOTS, dotPicture, makeRocker } from '../../src/desktop/rocker';
 
 /** A bar of 300 px with three items of 100 px; jsdom lays nothing out, so the sizes are given. */
 function bar(): { bar: HTMLElement; items: HTMLElement[] } {
@@ -151,7 +151,7 @@ describe('rocker', () => {
     it('has a set of pixels over each half', () => {
       const r = makeRocker(document, { name: 'Connection', ...sides, onToggle: () => undefined });
       expect(r.element.querySelectorAll('.rocker-plate > .rocker-sparks')).toHaveLength(2);
-      expect(r.element.querySelectorAll('.rocker-sparks.off i')).toHaveLength(4);
+      expect(r.element.querySelectorAll('.rocker-sparks.off i')).toHaveLength(SPARKS);
       expect(r.element.querySelectorAll('.rocker-half .rocker-sparks')).toHaveLength(0);
     });
 

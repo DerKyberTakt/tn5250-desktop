@@ -115,21 +115,26 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     splash: (p, kind) => this.splash(p, kind),
     card: (e) => this.dragCard(e),
     ghost: {
-      prepare: () => void goApp().GhostPrepare().catch(() => undefined),
-      card: (json) => void goApp().GhostCard(json).catch(() => undefined),
-      show: (label, x, y) => void goApp().GhostShow(label, this.store.appTheme, Math.round(x), Math.round(y)).catch((err: unknown) => this.log(`ghost: ${errorText(err)}`)),
+      prepare: () => this.ghostCall(() => goApp().GhostPrepare()),
+      card: (json) => this.ghostCall(() => goApp().GhostCard(json)),
+      show: (label, x, y) => this.ghostCall(() => goApp().GhostShow(label, this.store.appTheme, Math.round(x), Math.round(y))),
       // At most one move per frame: the binding call is cheap but not free.
       move: (x, y) => {
         this.ghostAt = { x, y };
         if (this.ghostFrame) return;
         this.ghostFrame = requestAnimationFrame(() => {
           this.ghostFrame = undefined;
-          if (this.ghostAt) void goApp().GhostMove(Math.round(this.ghostAt.x), Math.round(this.ghostAt.y)).catch(() => undefined);
+          const at = this.ghostAt;
+          if (at) this.ghostCall(() => goApp().GhostMove(Math.round(at.x), Math.round(at.y)));
         });
       },
       hide: () => {
         this.ghostAt = undefined;
-        void goApp().GhostHide().catch(() => undefined);
+        if (this.ghostFrame) cancelAnimationFrame(this.ghostFrame);
+        this.ghostFrame = undefined;
+        this.ghostCall(() => goApp().GhostHide());
+        // And once more when everything has settled: a card left on the screen stays on top of every window.
+        setTimeout(() => this.ghostCall(() => goApp().GhostHide()), 700);
       },
     },
     log: (line) => this.log(line),
@@ -147,6 +152,16 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
 
   private ghostAt: Point | undefined;
   private ghostFrame: number | undefined;
+  private ghostCalls: Promise<unknown> = Promise.resolve();
+
+  /**
+   * The calls to the window that carries the card outside this one go to Go one after the other. Sent
+   * side by side they are worked on side by side, and a "show" could overtake the "hide" that came
+   * after it: the card then stayed on the screen, on top of everything, after the tab had left.
+   */
+  private ghostCall(call: () => Promise<unknown>): void {
+    this.ghostCalls = this.ghostCalls.then(call).catch((err: unknown) => this.log(`ghost: ${errorText(err)}`));
+  }
   private selectedSession = -1;
   /** The administrator's session selected in the panel (by name), when no own session is. */
   private selectedManaged = '';
@@ -879,11 +894,11 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     if (zone.kind === 'back') return { ...zone.rect, label: 'Back among the tabs', drop: () => this.unpinTab(entry) };
     if (zone.kind === 'into') {
       const other = zone.anchor;
-      return { ...zone.rect, label: `In place of ${other.tab.title}`, drop: () => this.setLayout(swapIn(this.layout, entry, other), entry) };
+      return { ...zone.rect, label: `In place of ${other.tab.title}`, drop: () => this.setLayout(swapIn(this.layout, entry, other), entry, at) };
     }
     const words: Record<Side, string> = { left: 'Split left', right: 'Split right', up: 'Split up', down: 'Split down' };
     const { anchor, side } = zone;
-    return { ...zone.rect, label: words[side], drop: () => this.setLayout(pin(this.layout, entry, anchor, side), entry) };
+    return { ...zone.rect, label: words[side], drop: () => this.setLayout(pin(this.layout, entry, anchor, side), entry, at) };
   }
 
   /** Gives a tab a pane of its own: on that side of the tabbed area, or wherever there is room. */
@@ -923,7 +938,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
    * nothing is moved that can stay: the tabbed area never moves (its column is placed by `order`),
    * and a pane only when it changes columns.
    */
-  private setLayout(next: Layout<Entry>, focus?: Entry): void {
+  private setLayout(next: Layout<Entry>, focus?: Entry, at?: Point): void {
     if (next === this.layout) return;
     const before = pinned(this.layout);
     const now = pinned(next);
@@ -991,6 +1006,15 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     for (const e of new Set([...before, ...now])) if (this.entries.includes(e)) this.renderTabButton(e);
     this.refresh();
     (focus && this.entries.includes(focus) ? focus : this.active)?.tab.focus();
+    // A tab that got a pane lands like a drop on water: waves from where it was dropped, or from the middle of its pane.
+    const landed = now.find((e) => !before.includes(e));
+    const pane = landed && this.panes.get(landed);
+    if (pane) {
+      const r = pane.getBoundingClientRect();
+      const area = this.work.getBoundingClientRect();
+      const p = at ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      void waterRipple(this.work, { x: Math.max(area.left, Math.min(p.x, area.right)), y: Math.max(area.top, Math.min(p.y, area.bottom)) });
+    }
   }
 
   /**
@@ -1333,15 +1357,13 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       this.applyTheme();
     };
     const start = (document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void>; updateCallbackDone: Promise<void> } }).startViewTransition;
-    const from = this.themeRocker?.element.getBoundingClientRect();
     const after = resolveTheme({ ...this.store.themeChoice, mode }, systemDark()).id;
-    if (typeof start !== 'function' || reducedMotion() || !from || before === after) {
+    if (typeof start !== 'function' || reducedMotion() || before === after) {
       change();
       return Promise.resolve();
     }
+    // The whole window shifts from the one look to the other (look.css: .theme-turning), as a room's lights come up or go down.
     const rootEl = document.documentElement;
-    rootEl.style.setProperty('--turn-x', `${Math.round(from.left + from.width / 2)}px`);
-    rootEl.style.setProperty('--turn-y', `${Math.round(from.top + from.height / 2)}px`);
     rootEl.classList.add('theme-turning');
     const done = (): void => rootEl.classList.remove('theme-turning');
     try {
@@ -2309,7 +2331,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
           className: 'rocker-power',
           off: { dots: OFF_DOTS, label: 'disconnected' },
           on: { dots: ON_DOTS, label: 'connected' },
-          sparkAfter: 4200,
+          sparkAfter: 2600,
           onToggle: (connect) => {
             if (connect) t()?.connect();
             else t()?.disconnect();

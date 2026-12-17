@@ -710,6 +710,8 @@ export class TabDrag<T> {
       card = undefined;
     }
     this.card = card ?? { title: this.label(button) };
+    // Never two cards: one left from an earlier drag goes now.
+    for (const old of Array.from(document.querySelectorAll('.tab-ghost'))) old.remove();
     const g = document.createElement('div');
     // Held until the pull is over: near the bar the tab itself is what moves, then the liquid.
     g.className = 'tab-ghost held';

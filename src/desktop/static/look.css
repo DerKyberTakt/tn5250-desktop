@@ -728,9 +728,9 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 2px;
-  height: 2px;
-  margin: -1px;
+  width: 2.5px;
+  height: 2.5px;
+  margin: -1.25px;
   background: var(--rk);
   box-shadow: 0 0 3px var(--rk);
   opacity: 0;
@@ -768,6 +768,18 @@
   animation-delay: 0.48s;
 }
 
+.rocker-sparks i:nth-child(5) {
+  --sx: -8px;
+  --sy: -13px;
+  animation-delay: 0.7s;
+}
+
+.rocker-sparks i:nth-child(6) {
+  --sx: 8px;
+  --sy: -15px;
+  animation-delay: 0.9s;
+}
+
 /* Sun and moon: theirs go outward, all round. */
 .rocker-theme .rocker-sparks i:nth-child(1) {
   --sx: -10px;
@@ -787,6 +799,16 @@
 .rocker-theme .rocker-sparks i:nth-child(4) {
   --sx: 10px;
   --sy: 8px;
+}
+
+.rocker-theme .rocker-sparks i:nth-child(5) {
+  --sx: 0;
+  --sy: -13px;
+}
+
+.rocker-theme .rocker-sparks i:nth-child(6) {
+  --sx: -13px;
+  --sy: 0;
 }
 
 @keyframes rocker-spark {
@@ -897,20 +919,22 @@
   opacity: 1;
 }
 
+/* The cup steams all the time, a little quicker under the pointer. */
 .title-donate .steam {
   opacity: 0;
+  animation: steam 2.6s ease-in-out infinite;
+}
+
+.title-donate .steam.s2 {
+  animation-delay: 0.45s;
+}
+
+.title-donate .steam.s3 {
+  animation-delay: 0.9s;
 }
 
 .title-donate:hover .steam {
-  animation: steam 1.5s ease-in-out infinite;
-}
-
-.title-donate:hover .steam.s2 {
-  animation-delay: 0.25s;
-}
-
-.title-donate:hover .steam.s3 {
-  animation-delay: 0.5s;
+  animation-duration: 1.4s;
 }
 
 @keyframes steam {
@@ -930,25 +954,29 @@
 }
 
 /* ---------------------------------------------------------------------------------------
-   Light / dark: the new look comes in as a circle that grows from the switch.
+   Light / dark: the whole window shifts from the one look to the other, evenly and without
+   hurry, as the lights of a room come up or go down. The old look stays under the new one,
+   which comes in over it.
    --------------------------------------------------------------------------------------- */
 .theme-turning::view-transition-old(root) {
   z-index: 0;
   animation: none;
+  mix-blend-mode: normal;
 }
 
 .theme-turning::view-transition-new(root) {
   z-index: 1;
-  animation: theme-turn 0.75s cubic-bezier(0.45, 0, 0.2, 1) both;
+  animation: theme-turn 0.95s ease-in-out both;
+  mix-blend-mode: normal;
 }
 
 @keyframes theme-turn {
   from {
-    clip-path: circle(0 at var(--turn-x, 50%) var(--turn-y, 0));
+    opacity: 0;
   }
 
   to {
-    clip-path: circle(150vmax at var(--turn-x, 50%) var(--turn-y, 0));
+    opacity: 1;
   }
 }
 
@@ -1479,7 +1507,7 @@ dialog.modal button.link:hover {
   #tabbar.glider-travel::before,
   .layout-pop,
   .menu.open .menu-items,
-  .title-donate:hover .steam,
+  .title-donate .steam,
   .rocker-sparks i,
   #toolbar .tool-ifs .page,
   .ifs .ifs-crumbs button.crumb,
@@ -1491,8 +1519,8 @@ dialog.modal button.link:hover {
     animation: none !important;
   }
 
-  .title-donate:hover .steam {
-    opacity: 1;
+  .title-donate .steam {
+    opacity: 0.8;
   }
 }
 
