@@ -1,0 +1,260 @@
+/* Toast notifications carried away by a gopher. Script: src/desktop/toast.ts */
+
+#toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 40px;
+  z-index: 9000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.toast {
+  --toast-accent: var(--tab-accent, #2f7fd8);
+  position: relative;
+  margin-top: 8px;
+  pointer-events: auto;
+  cursor: default;
+  animation: toast-in 260ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+
+.toast--error {
+  --toast-accent: #e5534b;
+}
+
+.toast--collapsing {
+  margin-top: 0;
+  pointer-events: none;
+  transition: height 220ms ease, margin-top 220ms ease;
+}
+
+/* The rig holds card, gopher and arms so they travel as one. */
+.toast-rig {
+  --g-size: 46px;
+  --g-peek: 36px;
+  --arm-len: 300px;
+  position: relative;
+  transform-origin: right center;
+  transition: transform 350ms cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+
+.toast-card {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  max-width: 360px;
+  padding: 10px 14px 10px 16px;
+  border: 1px solid var(--vscode-notifications-border, #454545);
+  border-radius: 12px;
+  background: var(--vscode-notifications-background, #252526);
+  color: var(--vscode-notifications-foreground, #e0e0e0);
+  box-shadow: inset 3px 0 0 var(--toast-accent), 0 6px 18px rgba(0, 0, 0, 0.35);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+
+/* The gopher sits behind the card, level with its right edge, and slides out to the right. */
+.toast-gopher {
+  position: absolute;
+  z-index: 0;
+  right: 0;
+  top: 50%;
+  width: var(--g-size);
+  height: var(--g-size);
+  margin-top: calc(var(--g-size) / -2);
+  visibility: hidden;
+  transform: translateX(calc(var(--g-size) * -0.9));
+  transition: transform 350ms cubic-bezier(0.3, 0.8, 0.3, 1), visibility 0s linear 350ms;
+  pointer-events: none;
+}
+
+.toast-gopher svg {
+  display: block;
+}
+
+.toast-lid {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+}
+
+/* Arms lie in front of the card, one on the top edge and one on the bottom edge. */
+.toast-arm {
+  position: absolute;
+  z-index: 2;
+  right: -10px;
+  width: var(--arm-len);
+  height: 8px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.toast-arm--top {
+  top: -4px;
+}
+
+.toast-arm--bottom {
+  bottom: -4px;
+}
+
+.toast-arm-bar {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1px solid #3fb6c7;
+  border-radius: 5px;
+  background: #6ad7e5;
+  transform-origin: right center;
+  transform: scaleX(0);
+}
+
+.toast-arm-paw {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  border: 1px solid #d4a56c;
+  border-radius: 50%;
+  background: #f6d2a2;
+  transform: translateX(calc(var(--arm-len) - 16px));
+}
+
+.toast-arm-paw::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 6px;
+  height: 8px;
+  border-left: 1px solid #d4a56c;
+  border-radius: 50%;
+}
+
+/* Step 1 and 2: peek and blink. */
+.toast--peek .toast-rig {
+  transform: translateX(calc(var(--g-peek) * -1));
+}
+
+.toast--peek .toast-gopher {
+  visibility: visible;
+  transform: translateX(var(--g-peek));
+  transition: transform 350ms cubic-bezier(0.3, 0.8, 0.3, 1), visibility 0s;
+}
+
+.toast--blink .toast-lid {
+  animation: toast-blink 420ms ease-in-out;
+}
+
+/* Step 3: both arms reach across the card and the paws hook over the left edge. */
+.toast--reach .toast-arm {
+  visibility: visible;
+}
+
+.toast--reach .toast-arm-bar {
+  animation: toast-reach-bar 350ms cubic-bezier(0.3, 0.7, 0.3, 1) forwards;
+}
+
+.toast--reach .toast-arm-paw {
+  animation: toast-reach-paw 350ms cubic-bezier(0.3, 0.7, 0.3, 1) forwards;
+}
+
+/* Step 4: the gopher pulls card and all out past the window edge. */
+.toast--pull .toast-rig {
+  transition: none;
+  animation: toast-pull 450ms cubic-bezier(0.55, 0, 1, 0.45) forwards;
+}
+
+/* Reduced motion: no gopher, no slide. The toast fades in and out. */
+.toast--calm {
+  animation: toast-fade-in 200ms ease backwards;
+}
+
+.toast--fadeout {
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+@keyframes toast-in {
+  0% {
+    opacity: 0;
+    transform: translateX(110%);
+  }
+  65% {
+    opacity: 1;
+    transform: translateX(-5%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes toast-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes toast-blink {
+  0% {
+    transform: scaleY(0);
+  }
+  14% {
+    transform: scaleY(1);
+  }
+  30% {
+    transform: scaleY(0);
+  }
+  55% {
+    transform: scaleY(0);
+  }
+  70% {
+    transform: scaleY(1);
+  }
+  86% {
+    transform: scaleY(0);
+  }
+  100% {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes toast-reach-bar {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes toast-reach-paw {
+  from {
+    transform: translateX(calc(var(--arm-len) - 16px));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes toast-pull {
+  0% {
+    transform: translateX(calc(var(--g-peek) * -1)) scale(1, 1);
+  }
+  15% {
+    transform: translateX(calc(var(--g-peek) * -1 - 6px)) scale(0.96, 1.03);
+  }
+  100% {
+    transform: translateX(calc(100vw + 160px)) scale(0.88, 1.06);
+  }
+}
