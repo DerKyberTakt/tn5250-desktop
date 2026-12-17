@@ -27,6 +27,7 @@ import { ACS_EMULATOR_DIR, HOD_FILTERS, credentialsToDrop, importMessage, import
 import { watchRecording, MacroRecorder, describeStep, macrosFromJson, macrosToJson, mergeMacros, newMacroId, runMacro, type Macro, type MacroTarget } from '../shared/macros';
 import { macroEditorDialog } from './macroEditor';
 import { cleanName, macroImportPreview } from './macroImport';
+import { dragHandle, type HandleDrag } from './dragHandle';
 
 const APP_NAME = 'TN5250 Terminal';
 const PROJECT_URL = 'https://github.com/DerKyberTakt/tn5250-desktop';
@@ -186,7 +187,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.buildToolbar();
     this.bindSidebar();
     this.statusText.addEventListener('click', () => this.toggleLog());
-    this.paneSplit.addEventListener('mousedown', (e) => this.startPaneResize(e));
+    dragHandle(this.paneSplit, () => this.paneResize());
     new ResizeObserver(() => this.syncPaneTabs()).observe(this.pane2);
     byId<HTMLButtonElement>('log-close').addEventListener('click', () => this.toggleLog(false));
     this.renderSessions();
@@ -884,19 +885,14 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.paneTabs.style.width = `${Math.round(w)}px`;
   }
 
-  private startPaneResize(e: MouseEvent): void {
-    e.preventDefault();
-    const startX = e.clientX;
+  /** The divider of the split, dragged: the pane on the right grows to the left and shrinks to the right. */
+  private paneResize(): HandleDrag {
     const startW = this.pane2.getBoundingClientRect().width;
-    const move = (ev: MouseEvent): void => {
-      this.pane2.style.width = `${Math.max(240, startW - (ev.clientX - startX))}px`;
+    return {
+      move: (dx) => {
+        this.pane2.style.width = `${Math.max(240, startW - dx)}px`;
+      },
     };
-    const up = (): void => {
-      document.removeEventListener('mousemove', move);
-      document.removeEventListener('mouseup', up);
-    };
-    document.addEventListener('mousemove', move);
-    document.addEventListener('mouseup', up);
   }
 
   /** Water-drop rings at a client point: the pointer crossing the edge, or a tab landing. */

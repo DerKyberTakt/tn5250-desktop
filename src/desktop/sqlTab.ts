@@ -9,6 +9,7 @@ import { actionButton, type ActionIconName, type ActionTone } from './icons';
 import { asksForHelp, splitStatements, statementLabel, statementsIn, type Statement, type StatementMark } from './sqlScript';
 import { isOutputLines, outcomeText } from './sqlText';
 import { connectionLost, explainToolError } from './toolErrors';
+import { dragHandle, type HandleDrag } from './dragHandle';
 
 export { outcomeText } from './sqlText';
 
@@ -232,7 +233,7 @@ export class SqlTab {
 
     const split = el('div', 'sql-split');
     split.title = 'Drag to resize';
-    split.addEventListener('mousedown', (e) => this.startResize(e));
+    dragHandle(split, () => this.editorResize());
 
     // The lower half. At its top: a tab for every statement that returned rows (Run 1, Run 2 ...).
     // At its foot, above the status line, as in ACS: Output (every statement as it ran) and
@@ -983,20 +984,13 @@ export class SqlTab {
 
   // ---- misc ------------------------------------------------------------------------
 
-  private startResize(e: MouseEvent): void {
-    e.preventDefault();
-    const startY = e.clientY;
+  private editorResize(): HandleDrag {
     const startH = this.editor.element.getBoundingClientRect().height;
-    const move = (ev: MouseEvent): void => {
-      const h = Math.max(60, startH + ev.clientY - startY);
-      this.editor.element.style.flex = `0 0 ${h}px`;
+    return {
+      move: (_dx, dy) => {
+        this.editor.element.style.flex = `0 0 ${Math.max(60, startH + dy)}px`;
+      },
     };
-    const up = (): void => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
   }
 
   private setBusy(b: boolean, status?: string): void {

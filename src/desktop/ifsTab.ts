@@ -5,6 +5,7 @@ import { entryIcon } from './ifsIcons';
 import { decodeIfs, fromBase64, guessCcsid } from './ifsText';
 import { IfsTreeModel, canMoveInto, crumbs, filterTreeRows, joinPath, parentPath, pathCandidates, splitTyped, type TreeNode } from './ifsTree';
 import { explainToolError } from './toolErrors';
+import { dragHandle, type HandleDrag } from './dragHandle';
 
 export interface IfsHost {
   notify(text: string): void;
@@ -280,7 +281,7 @@ export class IfsTab {
     const vsplit = el('div', 'ifs-vsplit');
     vsplit.title = 'Drag to resize';
     vsplit.hidden = !treeShown;
-    vsplit.addEventListener('mousedown', (e) => this.startTreeResize(e));
+    dragHandle(vsplit, () => this.treeResize());
     const main = el('div', 'ifs-main');
     main.append(this.treePane, vsplit, listPane);
 
@@ -418,19 +419,13 @@ export class IfsTab {
     if (treeShown) this.renderTree();
   }
 
-  private startTreeResize(e: MouseEvent): void {
-    e.preventDefault();
-    const startX = e.clientX;
+  private treeResize(): HandleDrag {
     const startW = this.treePane.getBoundingClientRect().width;
-    const move = (ev: MouseEvent): void => {
-      this.treePane.style.width = `${Math.max(120, Math.min(600, startW + ev.clientX - startX))}px`;
+    return {
+      move: (dx) => {
+        this.treePane.style.width = `${Math.max(120, Math.min(600, startW + dx))}px`;
+      },
     };
-    const up = (): void => {
-      document.removeEventListener('mousemove', move);
-      document.removeEventListener('mouseup', up);
-    };
-    document.addEventListener('mousemove', move);
-    document.addEventListener('mouseup', up);
   }
 
   /** Lists the folders above the current one that the tree has only as placeholders (root first). */

@@ -783,6 +783,32 @@ input {
   display: none;
 }
 
+#pane-split,
+.ifs-vsplit,
+.sql-split {
+  touch-action: none;
+}
+
+#pane-split:hover,
+#pane-split.dragging,
+.ifs-vsplit:hover,
+.ifs-vsplit.dragging,
+.sql-split:hover,
+.sql-split.dragging {
+  background: var(--tab-accent);
+}
+
+/* A divider is being dragged: a session (a document of its own) must not take the pointer, and no
+   text is selected on the way. */
+.dragging-handle iframe {
+  pointer-events: none;
+}
+
+.dragging-handle,
+.dragging-handle * {
+  user-select: none;
+}
+
 #pane2 {
   display: flex;
   flex: none;
