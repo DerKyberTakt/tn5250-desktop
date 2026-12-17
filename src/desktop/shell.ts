@@ -1203,10 +1203,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     const look = (): void => {
       const a = document.activeElement;
       const e = a ? this.entries.find((x) => x.tab.frame === a || x.tab.frame.contains(a)) : undefined;
-      if (!e) return;
-      // The panel floats over the work area: once the keyboard is in a tab again it is in the way, and goes.
-      if (!this.sidebar.hidden && !this.sidebar.classList.contains('sliding-out')) this.toggleConnections(false, true);
-      if (e === this.keyboardEntry) return;
+      if (!e || e === this.keyboardEntry) return;
       this.keyboardEntry = e;
       for (const [entry, pane] of this.panes) {
         pane.classList.toggle('has-keyboard', entry === e);
@@ -1300,7 +1297,9 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       // The session's state is a small dot under its letter (the title's first character), out of the way of the name.
       const first = Array.from(entry.tab.title)[0] ?? '';
       label.append(el('span', `letter ${entry.tab.status}`, first), entry.tab.title.slice(first.length));
-      b.title = `${entry.tab.title} (${entry.tab.statusDetail || entry.tab.status})`;
+      // The host code page is named too: a screen with the wrong letters is told from the tab.
+      const page = entry.tab.profile ? `, host code page ${entry.tab.profile.dbcs ? entry.tab.profile.dbcsCodePage : entry.tab.profile.codePage}` : '';
+      b.title = `${entry.tab.title} (${entry.tab.statusDetail || entry.tab.status}${page})`;
     } else {
       label.textContent = entry.tab.title;
       b.title = entry.tab.title;
@@ -1974,6 +1973,19 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     // A press in the list must not take the keyboard from the session: it lost it and got it back, and flickered.
     this.sessionList.addEventListener('mousedown', (ev) => ev.preventDefault());
     this.buildRail();
+    // The panel floats over the work area and goes when the pointer has left it for a moment, as the rail
+    // does (not on a press elsewhere). It stays while a host is being typed into it, and while no tab is open.
+    let away: ReturnType<typeof setTimeout> | undefined;
+    const quickHost = byId<HTMLInputElement>('quick-host');
+    this.sidebar.addEventListener('mouseenter', () => clearTimeout(away));
+    this.sidebar.addEventListener('mouseleave', () => {
+      clearTimeout(away);
+      away = setTimeout(() => {
+        if (this.sidebar.hidden || !this.entries.length || this.sidebar.matches(':hover')) return;
+        if (document.activeElement === quickHost && quickHost.value.trim()) return;
+        this.toggleConnections(false);
+      }, 450);
+    });
   }
 
   /** The Connections tree: saved sessions with their open tabs (in every window) as children. */
@@ -2186,11 +2198,16 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       const r = row.profile;
       const own = row.index < sessions.length;
       const name = r.name || r.host || '?';
-      const b = el('button', 'rail-conn', name.replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 2).toUpperCase() || '?');
+      // Tab Setup's mark and colour for this connection, where they are set; else the first two letters of its name.
+      const mark = r.tabIcon?.trim().slice(0, 3) ?? '';
+      const b = el('button', 'rail-conn', mark || name.replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 2).toUpperCase() || '?');
       b.type = 'button';
       b.title = r.host ? `${name} (${r.host}): double-click to connect` : `${name}: double-click to set up`;
       const color = r.tabColor && /^#[0-9a-fA-F]{6}$/.test(r.tabColor) ? r.tabColor : '';
-      if (color) b.style.setProperty('--tab-color', color);
+      if (color) {
+        b.style.setProperty('--tab-color', color);
+        b.classList.add('coloured');
+      }
       b.addEventListener('dblclick', () => this.connectFrom(b, r, own ? row.index : -1));
       b.addEventListener('contextmenu', (ev) => {
         ev.preventDefault();

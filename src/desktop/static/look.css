@@ -2076,3 +2076,11 @@ dialog.modal button.link:hover {
     animation: none;
   }
 }
+
+/* A rail key of a connection that has a colour in Tab Setup: tinted with it. */
+.rail-conn.coloured {
+  background: color-mix(in srgb, var(--tab-color) 34%, var(--glass-strong));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tab-color) 70%, transparent),
+    inset 0 -2px 0 var(--tab-color);
+}
