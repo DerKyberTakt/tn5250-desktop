@@ -64,6 +64,15 @@ export const ICONS = {
       '<path class="burst" d="M12 16v2.4M9.6 15.6l-1.9 1.9M14.4 15.6l1.9 1.9M7.6 13.4l-2.2.6M16.4 13.4l2.2.6" stroke-width="1.6"/>',
   ),
   help: svg('<circle cx="12" cy="12" r="9" stroke="#1f5fa8"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.9-1.1 1.6v.5" stroke="#1f5fa8"/><circle cx="12" cy="17" r=".9" fill="#1f5fa8" stroke="none"/>'),
+  /** Donate: a cup of coffee; the steam rises while the pointer is on it. */
+  coffee: svg(
+    '<path d="M5 10h11v4.5a4.5 4.5 0 0 1-4.5 4.5h-2A4.5 4.5 0 0 1 5 14.5z" stroke="currentColor" fill="#c98a4b" fill-opacity=".28"/>' +
+      '<path d="M16 11h1.6a2.2 2.2 0 0 1 0 4.4H16" stroke="currentColor"/>' +
+      '<path d="M4 21h13" stroke="currentColor"/>' +
+      '<path class="steam s1" d="M8 7.5c-.9-1 .9-1.8 0-2.9" stroke="#c98a4b"/>' +
+      '<path class="steam s2" d="M10.6 7.5c-.9-1 .9-1.8 0-2.9" stroke="#c98a4b"/>' +
+      '<path class="steam s3" d="M13.2 7.5c-.9-1 .9-1.8 0-2.9" stroke="#c98a4b"/>',
+  ),
 } as const;
 
 export type IconName = keyof typeof ICONS;

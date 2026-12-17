@@ -10,6 +10,7 @@ import {
 } from '../shared/settings';
 import { goApp } from './bridge';
 import { sanitizeMacro, type Macro } from '../shared/macros';
+import { cleanSeed, type CustomThemes, type ThemeBase, type ThemeChoice, type ThemeSeed } from './themes';
 
 /**
  * settings.json in the user config directory (Windows: %APPDATA%\tn5250-terminal,
@@ -32,6 +33,11 @@ interface SettingsFile {
   checkForUpdates?: boolean;
   /** View > Appearance: follow the system, or force light / dark. */
   appTheme?: AppTheme;
+  /** View > Themes: the theme that shows when light and the one when dark (ids of themes.ts). */
+  lightTheme?: string;
+  darkTheme?: string;
+  /** The user's own three colours, for light and for dark. */
+  customThemes?: CustomThemes;
   /**
    * View > Window Frame: 'system' gives the windows the operating system's title bar back.
    * Absent: the app's own title bar. The Go side reads it when it makes a window
@@ -51,6 +57,16 @@ interface SettingsFile {
 }
 
 type Listener = () => void;
+
+/** The user's own colours as read from the file: only whole, well-formed sets are kept. */
+function cleanCustom(value: unknown): CustomThemes | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const v = value as Record<string, unknown>;
+  const light = cleanSeed(v.light);
+  const dark = cleanSeed(v.dark);
+  if (!light && !dark) return undefined;
+  return { ...(light ? { light } : {}), ...(dark ? { dark } : {}) };
+}
 
 /** The parts of the managed file the app honours. */
 interface ManagedFile {
@@ -87,6 +103,9 @@ export class Store {
       lastSession: typeof parsed.lastSession === 'string' ? parsed.lastSession : undefined,
       checkForUpdates: typeof parsed.checkForUpdates === 'boolean' ? parsed.checkForUpdates : undefined,
       appTheme: APP_THEMES.includes(parsed.appTheme as AppTheme) ? parsed.appTheme : undefined,
+      lightTheme: typeof parsed.lightTheme === 'string' ? parsed.lightTheme : undefined,
+      darkTheme: typeof parsed.darkTheme === 'string' ? parsed.darkTheme : undefined,
+      customThemes: cleanCustom(parsed.customThemes),
       windowFrame: parsed.windowFrame === 'system' ? 'system' : undefined,
       defaultsOffered: parsed.defaultsOffered === true ? true : undefined,
       printSetup: typeof parsed.printSetup === 'object' && parsed.printSetup ? normalisePrintSetup(parsed.printSetup) : undefined,
@@ -282,6 +301,30 @@ export class Store {
     if (this.appTheme === theme) return;
     this.file.appTheme = theme === 'system' ? undefined : theme;
     await this.persist();
+  }
+
+  /** What View > Themes holds: the mode, the two themes and the user's own colours. */
+  get themeChoice(): ThemeChoice {
+    return { mode: this.appTheme, lightTheme: this.file.lightTheme, darkTheme: this.file.darkTheme, custom: this.file.customThemes };
+  }
+
+  async setThemeFor(base: ThemeBase, id: string): Promise<void> {
+    const key = base === 'dark' ? 'darkTheme' : 'lightTheme';
+    if (this.file[key] === id) return;
+    this.file[key] = id;
+    await this.persist();
+  }
+
+  /**
+   * The user's own colours for a base; undefined takes them away. `write` false keeps the change in
+   * memory only (a colour being dragged in the picker); the last value is written afterwards.
+   */
+  async setCustomTheme(base: ThemeBase, seed: ThemeSeed | undefined, write = true): Promise<void> {
+    const custom: CustomThemes = { ...this.file.customThemes };
+    if (seed) custom[base] = seed;
+    else delete custom[base];
+    this.file.customThemes = custom.light || custom.dark ? custom : undefined;
+    if (write) await this.persist();
   }
 
   get windowFrame(): 'app' | 'system' {

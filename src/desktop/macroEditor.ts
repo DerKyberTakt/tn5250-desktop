@@ -1,6 +1,6 @@
 import { keyName, type KeyAction } from '../shared/keymap';
 import { EDITOR_ACTIONS, actionName, macroProblems, type Macro, type MacroStep } from '../shared/macros';
-import { escButton, keyButton } from './dialogs';
+import { escButton, keyButton, retire } from './dialogs';
 import { play, snapshot } from './flip';
 
 /**
@@ -713,7 +713,7 @@ export function macroEditorDialog(original: Macro, others: Macro[], options: Edi
     document.body.append(dialog);
     dialog.onclose = () => {
       document.removeEventListener('mousedown', outside, true);
-      dialog.remove();
+      retire(dialog);
       resolve(result);
     };
     dialog.showModal();

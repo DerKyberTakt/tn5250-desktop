@@ -1,4 +1,4 @@
-import { confirmDialog, escButton, keyButton } from './dialogs';
+import { confirmDialog, escButton, keyButton, retire } from './dialogs';
 import { actionButton } from './icons';
 import { filterHistory, groupHistory, type HistoryEntry, type SqlHistory } from './sqlHistory';
 
@@ -142,7 +142,7 @@ export function openHistoryPanel(o: HistoryPanelOptions): Promise<void> {
     document.body.append(dialog);
     dialog.onclose = () => {
       stop();
-      dialog.remove();
+      retire(dialog);
       resolve();
     };
     render();

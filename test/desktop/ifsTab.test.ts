@@ -61,7 +61,8 @@ describe('IFS tab: mouse navigation', () => {
     await tick();
     // The folders above were listed afterwards, root first, so the tree shows the neighbours too.
     expect(calls).toEqual(['list /home/JSMITH', 'list /', 'list /home']);
-    const crumbs = [...tab.frame.querySelectorAll<HTMLButtonElement>('.ifs-crumbs .crumb')].map((b) => b.textContent);
+    const crumbs = [...tab.frame.querySelectorAll<HTMLButtonElement>('.ifs-crumbs .crumb')].map((b) => b.textContent || b.getAttribute('aria-label'));
+    // The root is a picture of a house; its name is its label.
     expect(crumbs).toEqual(['/', 'home', 'JSMITH']);
     // The tree knows the way down to the current folder and its sub-folders.
     const nodes = [...tab.frame.querySelectorAll<HTMLElement>('.ifs-node')].map((n) => n.dataset.path);

@@ -17,7 +17,7 @@ import { IfsTab, type IfsHost } from './ifsTab';
 import { IfsViewTab, type IfsViewHost } from './ifsViewTab';
 import { SettingsTab } from './settingsTab';
 import { SqlTab, type SqlHost } from './sqlTab';
-import { Store, type AppTheme } from './store';
+import { Store } from './store';
 import { MAIN_WINDOW, windowNameFromUrl, type RegistryEntry, type ToWindow, type ToolState } from './relay';
 import { TerminalTab, type TabHost } from './remoteTab';
 import { buildTree, tabsBadge } from './sessionTree';
@@ -28,9 +28,17 @@ import { watchRecording, MacroRecorder, describeStep, macrosFromJson, macrosToJs
 import { macroEditorDialog } from './macroEditor';
 import { cleanName, macroImportPreview } from './macroImport';
 import { dragHandle, type HandleDrag } from './dragHandle';
+import { Glider } from './glider';
+import { startPreloader } from './preloader';
+import { MOON_DOTS, OFF_DOTS, ON_DOTS, SUN_DOTS, makeRocker, type Rocker } from './rocker';
+import { themeDialog } from './themePicker';
+import { applyTheme as showTheme, resolveTheme, type AppMode, type Theme } from './themes';
+import { GOPHER_CREDIT, showToast } from './toast';
 
 const APP_NAME = 'TN5250 Terminal';
 const PROJECT_URL = 'https://github.com/DerKyberTakt/tn5250-desktop';
+/** Where the coffee cup in the top row leads. Empty until the page exists: the cup then only says so. */
+const DONATE_URL = '';
 const LOG_LIMIT = 1000;
 /** While the app stays open, look for a new release once a day. */
 const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -146,6 +154,12 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   private toolbarItems: Array<{ button: HTMLButtonElement; enabled?: () => boolean; pressed?: () => boolean }> = [];
   private updateButton?: HTMLButtonElement;
   private titleBar?: TitleBar;
+  /** Light or dark, in the top row. */
+  private themeRocker?: Rocker;
+  /** Connected or not, in the tool row. */
+  private powerRocker?: Rocker;
+  /** The user's own theme colours are written a moment after the last change of a colour. */
+  private customWrite: ReturnType<typeof setTimeout> | undefined;
   /** Who draws the window's frame and on which system (from the page's URL). */
   private readonly chrome = chromeFromUrl(location.search);
   /** The paper and the letters of the print that is going out (Print Screen). */
@@ -169,6 +183,8 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   private macroRun: { macro: Macro; tab: TerminalTab; stop: AbortController; byKey: boolean } | undefined;
 
   async start(): Promise<void> {
+    // The first window of a start shows the loading picture while the rest is set up.
+    const loading = this.windowName === MAIN_WINDOW && startAnimationOn() ? startPreloader() : undefined;
     try {
       await this.store.load();
     } catch (err) {
@@ -181,10 +197,17 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       this.log(`system info: ${errorText(err)}`);
     }
     this.applyTheme();
+    try {
+      // "System" follows the system while the app runs, not only at its start.
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
+    } catch {
+      // no matchMedia (tests)
+    }
     this.store.onChange(() => this.storeChanged(true));
     this.buildMenus();
     this.buildTitleBar();
     this.buildToolbar();
+    this.buildGliders();
     this.bindSidebar();
     this.statusText.addEventListener('click', () => this.toggleLog());
     dragHandle(this.paneSplit, () => this.paneResize());
@@ -209,6 +232,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     }
     document.addEventListener('keydown', (ev) => this.onShellKey(ev));
     this.refresh();
+    loading?.finish();
     await this.openFromCommandLine();
     void this.quietUpdateCheck();
     setInterval(() => void this.quietUpdateCheck(), UPDATE_CHECK_INTERVAL_MS);
@@ -283,7 +307,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
         const { done, total } = p as { done: number; total: number };
         const d = Number(done);
         const t = Number(total);
-        this.notify(t > 0 ? `Downloading ${latest}… ${Math.floor((d * 100) / t)}%` : `Downloading ${latest}… ${(d / 1048576).toFixed(1)} MB`);
+        this.notify(t > 0 ? `Downloading ${latest}… ${Math.floor((d * 100) / t)}%` : `Downloading ${latest}… ${(d / 1048576).toFixed(1)} MB`, false);
       });
       this.notify(`Downloading ${latest}…`);
       await goApp().UpdateInstall(info.latest);
@@ -367,8 +391,9 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     for (const e of this.entries) if (e.kind === 'settings') e.tab.sendOpenTabs();
   }
 
-  notify(text: string): void {
+  notify(text: string, toast = true): void {
     this.log(text);
+    if (toast) showToast(text, { kind: /could not|cannot|failed|not readable|stopped at step/i.test(text) ? 'error' : 'info' });
     this.statusText.textContent = text;
     if (this.statusTimer) clearTimeout(this.statusTimer);
     // refresh() leaves the text alone while a notice is showing; clear the timer first or
@@ -1045,21 +1070,98 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.focusActive();
   }
 
-  /** View > Appearance: data-theme on the shell page and on every frame (they share theme.css). */
+  /** The theme that shows now: the one chosen for light or the one for dark, by the setting and the system. */
+  private shownTheme(): Theme {
+    return resolveTheme(this.store.themeChoice, systemDark());
+  }
+
+  /** View > Themes and Appearance: the theme on the shell page and on every frame (they share theme.css). */
   private applyTheme(): void {
-    const theme = this.store.appTheme;
-    setTheme(document, theme);
+    const theme = this.shownTheme();
+    showTheme(document, theme);
     for (const e of this.entries) this.applyThemeTo(e.tab.frame);
+    const follows = this.store.appTheme === 'system';
+    this.themeRocker?.set(theme.base === 'dark', `${theme.base === 'dark' ? 'Dark' : 'Light'}: ${theme.name}${follows ? ' (follows the system)' : ''}. Press for ${theme.base === 'dark' ? 'light' : 'dark'}.`);
   }
 
   private applyThemeTo(frame: HTMLElement): void {
     if (!(frame instanceof HTMLIFrameElement)) return;
     try {
       const doc = frame.contentDocument;
-      if (doc) setTheme(doc, this.store.appTheme);
+      if (doc) showTheme(doc, this.shownTheme());
     } catch {
       // a frame of another origin (none today)
     }
+  }
+
+  /**
+   * Light, dark or the system's. A change of what shows comes in as a circle that grows from the
+   * switch in the top row, so the whole window, its border included, turns over in one motion.
+   */
+  private setMode(mode: AppMode): Promise<void> {
+    const before = this.shownTheme().id;
+    const change = (): void => {
+      void this.store.setAppTheme(mode);
+      this.applyTheme();
+    };
+    const start = (document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void>; updateCallbackDone: Promise<void> } }).startViewTransition;
+    const from = this.themeRocker?.element.getBoundingClientRect();
+    const after = resolveTheme({ ...this.store.themeChoice, mode }, systemDark()).id;
+    if (typeof start !== 'function' || reducedMotion() || !from || before === after) {
+      change();
+      return Promise.resolve();
+    }
+    const rootEl = document.documentElement;
+    rootEl.style.setProperty('--turn-x', `${Math.round(from.left + from.width / 2)}px`);
+    rootEl.style.setProperty('--turn-y', `${Math.round(from.top + from.height / 2)}px`);
+    rootEl.classList.add('theme-turning');
+    const done = (): void => rootEl.classList.remove('theme-turning');
+    try {
+      const turn = start.call(document, change);
+      void turn.finished.then(done, done);
+      return turn.updateCallbackDone.catch(() => undefined);
+    } catch {
+      done();
+      change();
+      return Promise.resolve();
+    }
+  }
+
+  /** The switch in the top row: the other of light and dark. It ends "follows the system", and says so. */
+  private toggleMode(dark: boolean): void {
+    const followed = this.store.appTheme === 'system';
+    void this.setMode(dark ? 'dark' : 'light');
+    if (followed) this.notify(`Appearance is ${dark ? 'dark' : 'light'} now and no longer follows the system (View > Themes brings that back)`);
+  }
+
+  /** View > Themes: a theme for light, one for dark, and the user's own colours. */
+  private async themesDialog(): Promise<void> {
+    await themeDialog({
+      choice: () => this.store.themeChoice,
+      systemDark,
+      setMode: (mode) => this.setMode(mode),
+      setTheme: (base, id) => {
+        void this.store.setThemeFor(base, id);
+        this.applyTheme();
+      },
+      setCustom: (base, seed) => {
+        // A colour dragged in the picker changes many times a second: show each, write the last.
+        void this.store.setCustomTheme(base, seed, false);
+        this.applyTheme();
+        if (this.customWrite) clearTimeout(this.customWrite);
+        this.customWrite = setTimeout(() => {
+          this.customWrite = undefined;
+          void this.store.setCustomTheme(base, this.store.themeChoice.custom?.[base]);
+        }, 400);
+      },
+    });
+    this.focusActive();
+  }
+
+  /** The lit shape behind the session tab in front (it flows from tab to tab) and the one behind the tool tab in front. */
+  private buildGliders(): void {
+    new Glider(this.tabbar, () => this.tabbar.querySelector<HTMLElement>(':scope > .tab.active'));
+    new Glider(this.toolstrip, () => this.toolstrip.querySelector<HTMLElement>(':scope > .tab.active'));
   }
 
   /** Keyboard focus back to the active tab (after menus, dialogs, closing tabs, hiding the panel). */
@@ -1912,10 +2014,32 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       () => this.active?.tab.focus(),
     );
     this.updateButton = buttons.get('update');
+
+    this.themeRocker = makeRocker(document, {
+      name: 'Dark mode',
+      className: 'rocker-theme',
+      off: { dots: SUN_DOTS, label: 'light' },
+      on: { dots: MOON_DOTS, label: 'dark' },
+      onToggle: (dark) => this.toggleMode(dark),
+    });
+    const donate = el('button', 'title-tool title-donate');
+    donate.type = 'button';
+    donate.title = 'Buy me a coffee: support the project';
+    donate.setAttribute('aria-label', 'Donate');
+    donate.innerHTML = ICONS.coffee;
+    donate.append(el('span', 'label', 'Donate'));
+    donate.addEventListener('mousedown', (ev) => ev.preventDefault());
+    donate.addEventListener('click', () => {
+      if (DONATE_URL) void goApp().OpenURL(DONATE_URL);
+      else this.notify('The donation page is not set up yet');
+      this.active?.tab.focus();
+    });
+    byId<HTMLElement>('title-tools').prepend(donate, this.themeRocker.element);
+    this.applyTheme();
   }
 
   private buildToolbar(): void {
-    type Tool = { icon: IconName; title: string; run: () => void; enabled?: () => boolean; pressed?: () => boolean; text?: string } | '|';
+    type Tool = { icon: IconName; title: string; run: () => void; enabled?: () => boolean; pressed?: () => boolean; text?: string } | '|' | 'power';
     const t = (): TerminalTab | undefined => this.activeTerminal();
     const live = (): boolean => !!t() && !t()?.isDemo;
     const on = (): boolean => !!t()?.connected;
@@ -1927,8 +2051,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       { icon: 'paste', title: 'Paste', run: () => t()?.paste(), enabled: on },
       { icon: 'print', title: 'Print screen', run: () => t() && this.printScreen(t() as TerminalTab), enabled: live },
       '|',
-      { icon: 'connect', title: 'Connect / reconnect', run: () => t()?.connect(), enabled: () => live() && !on() },
-      { icon: 'disconnect', title: 'Disconnect', run: () => t()?.disconnect(), enabled: on },
+      'power',
       '|',
       { icon: 'attn', text: 'Attn', title: 'Attention', run: () => t()?.press('attn'), enabled: on },
       { icon: 'sysreq', text: 'SysRq', title: 'System request', run: () => t()?.press('sysreq'), enabled: on },
@@ -1941,11 +2064,33 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       { icon: 'sql', title: 'Run SQL Scripts', run: () => void this.openSql() },
     ];
     const bar = byId<HTMLDivElement>('toolbar');
+    // The tools stand in groups, each a capsule of its own.
+    let group = el('span', 'tool-group');
+    bar.append(group);
     for (const tool of tools) {
       if (tool === '|') {
-        bar.append(el('span', 'sep'));
+        group = el('span', 'tool-group');
+        bar.append(group);
         continue;
       }
+      if (tool === 'power') {
+        // Connect and Disconnect are one switch: it shows which of the two the session is in.
+        this.powerRocker = makeRocker(document, {
+          name: 'Connection',
+          className: 'rocker-power',
+          off: { dots: OFF_DOTS, label: 'disconnected' },
+          on: { dots: ON_DOTS, label: 'connected' },
+          onToggle: (connect) => {
+            if (connect) t()?.connect();
+            else t()?.disconnect();
+            this.active?.tab.focus();
+          },
+        });
+        group.classList.add('tool-group-power');
+        group.append(this.powerRocker.element);
+        continue;
+      }
+      if (tool.text) group.classList.add('tool-group-keys');
       const b = el('button', `tool tool-${tool.icon}${tool.text ? ' tool-text' : ''}`);
       b.type = 'button';
       b.title = tool.title;
@@ -1959,7 +2104,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
         tool.run();
         if (tool.icon !== 'connections') this.active?.tab.focus();
       });
-      bar.append(b);
+      group.append(b);
       this.toolbarItems.push({ button: b, enabled: tool.enabled, pressed: tool.pressed });
     }
     // The tool strip takes the rest of the row; the wheel scrolls it sideways when the tools overflow.
@@ -1975,6 +2120,12 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     for (const item of this.toolbarItems) {
       item.button.disabled = item.enabled ? !item.enabled() : false;
       if (item.pressed) item.button.setAttribute('aria-pressed', String(item.pressed()));
+    }
+    if (this.powerRocker) {
+      const tab = this.activeTerminal();
+      const connected = !!tab?.connected;
+      this.powerRocker.set(connected, connected ? 'Connected. Press to disconnect.' : 'Disconnected. Press to connect.');
+      this.powerRocker.element.disabled = !tab || (!connected && !!tab.isDemo);
     }
     const u = this.updateInfo;
     if (this.updateButton) {
@@ -2028,9 +2179,11 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
           { label: 'Session Log', run: () => this.toggleLog(), checked: () => this.logOpen },
           { label: 'Key Overlay', run: () => t()?.toggleKeyOverlay(), enabled: () => !!t() },
           '-',
-          { label: 'Appearance: System', run: () => void this.store.setAppTheme('system'), checked: () => this.store.appTheme === 'system' },
-          { label: 'Appearance: Light', run: () => void this.store.setAppTheme('light'), checked: () => this.store.appTheme === 'light' },
-          { label: 'Appearance: Dark', run: () => void this.store.setAppTheme('dark'), checked: () => this.store.appTheme === 'dark' },
+          { label: 'Themes…', run: () => void this.themesDialog() },
+          { label: 'Appearance: System', run: () => void this.setMode('system'), checked: () => this.store.appTheme === 'system' },
+          { label: 'Appearance: Light', run: () => void this.setMode('light'), checked: () => this.store.appTheme === 'light' },
+          { label: 'Appearance: Dark', run: () => void this.setMode('dark'), checked: () => this.store.appTheme === 'dark' },
+          { label: 'Start-up Animation', run: () => setStartAnimation(!startAnimationOn()), checked: startAnimationOn },
           '-',
           { label: 'Window Frame: Built-in', run: () => void this.setWindowFrame('app'), checked: () => this.store.windowFrame === 'app' },
           { label: 'Window Frame: System', run: () => void this.setWindowFrame('system'), checked: () => this.store.windowFrame === 'system' },
@@ -2299,15 +2452,34 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       'A 5250 terminal emulator for IBM i. Free and open source (MIT).',
       PROJECT_URL,
       'No telemetry. Connections go only to the hosts you enter, and to github.com to check for updates (Help > Check for Updates at Startup turns that off).',
+      GOPHER_CREDIT,
     ]);
   }
 }
 
-/** data-theme="light" | "dark" forces a scheme; absent = the system's. */
-function setTheme(doc: Document, theme: AppTheme): void {
-  const root = doc.documentElement;
-  if (theme === 'system') root.removeAttribute('data-theme');
-  else root.setAttribute('data-theme', theme);
+/** What the system shows now. */
+function systemDark(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+const START_ANIMATION_KEY = 'tn5250.startAnimation';
+
+/** View > Start-up Animation; on unless it was turned off on this computer. */
+function startAnimationOn(): boolean {
+  try {
+    return localStorage.getItem(START_ANIMATION_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+function setStartAnimation(on: boolean): void {
+  try {
+    if (on) localStorage.removeItem(START_ANIMATION_KEY);
+    else localStorage.setItem(START_ANIMATION_KEY, 'off');
+  } catch {
+    // no storage: the animation stays on
+  }
 }
 
 /** The session name older versions keyed a saved password by, when the profile is for host. */

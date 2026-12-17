@@ -31,6 +31,17 @@ export interface Crumb {
 export const joinPath = (dir: string, name: string): string => (dir === '/' ? `/${name}` : `${dir}/${name}`);
 export const parentPath = (p: string): string => (p === '/' ? '/' : p.slice(0, p.lastIndexOf('/')) || '/');
 
+/**
+ * Which levels of a path the path bar shows: the first (the root) and the last `keep - 1`. The levels
+ * between fold into one "more" key. Every level shows when there are no more than `keep`.
+ */
+export function foldLevels(count: number, keep: number): { shown: number[]; folded: number[] } {
+  const all = Array.from({ length: count }, (_, i) => i);
+  if (count <= Math.max(keep, 2)) return { shown: all, folded: [] };
+  const tail = Math.max(keep, 2) - 1;
+  return { shown: [0, ...all.slice(count - tail)], folded: all.slice(1, count - tail) };
+}
+
 /** "/home/USER/src" -> [/, home, USER, src] with the path of each segment. */
 export function crumbs(path: string): Crumb[] {
   const out: Crumb[] = [{ name: '/', path: '/' }];

@@ -3,9 +3,17 @@ import { confirmDialog, downloadDialog, keyButton, messageDialog, promptDialog, 
 import { actionButton, type ActionIconName, type ActionTone } from './icons';
 import { entryIcon } from './ifsIcons';
 import { decodeIfs, fromBase64, guessCcsid } from './ifsText';
-import { IfsTreeModel, canMoveInto, crumbs, filterTreeRows, joinPath, parentPath, pathCandidates, splitTyped, type TreeNode } from './ifsTree';
+import { IfsTreeModel, canMoveInto, crumbs, filterTreeRows, foldLevels, joinPath, parentPath, pathCandidates, splitTyped, type TreeNode } from './ifsTree';
+import { Glider } from './glider';
 import { explainToolError } from './toolErrors';
 import { dragHandle, type HandleDrag } from './dragHandle';
+
+/** The path bar shows this many levels; a longer path folds its middle. */
+const LEVELS_BEFORE_FOLD = 4;
+const CRUMB_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+const CRUMB_HOME = CRUMB_SVG + '<path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10v9.5h11V10"/><path d="M10 19.5v-5h4v5"/></svg>';
+const CRUMB_CARET = CRUMB_SVG + '<path d="m9 6 6 6-6 6"/></svg>';
+const CRUMB_MORE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>';
 
 export interface IfsHost {
   notify(text: string): void;
@@ -391,24 +399,72 @@ export class IfsTab {
     [...this.completeEl.children].forEach((li, i) => li.classList.toggle('active', i === this.completeIndex));
   }
 
+  /**
+   * The path as a row of levels: the root is a house, a long path folds its middle into a "more" key
+   * that gives one level back per press, the folder shown carries a mark. A highlight rests on the
+   * folder shown and glides to the level under the pointer.
+   */
   private renderCrumbs(): void {
     this.crumbsEl.replaceChildren();
     const list = crumbs(this.cwd);
-    list.forEach((c, i) => {
-      if (i > 0) this.crumbsEl.append(el('span', 'sep', '\u203a'));
-      const b = el('button', `crumb${i === list.length - 1 ? ' current' : ''}`, c.name);
+    if (this.crumbsFor !== this.cwd) {
+      this.crumbsFor = this.cwd;
+      this.crumbsUnfolded = 0;
+    }
+    const { shown, folded } = foldLevels(list.length, LEVELS_BEFORE_FOLD + this.crumbsUnfolded);
+    const sep = (): HTMLSpanElement => {
+      const s = el('span', 'sep');
+      s.innerHTML = CRUMB_CARET;
+      return s;
+    };
+    shown.forEach((i, at) => {
+      const c = list[i];
+      if (!c) return;
+      if (at > 0) this.crumbsEl.append(sep());
+      const b = el('button', `crumb${i === list.length - 1 ? ' current' : ''}${i === 0 ? ' home' : ''}`);
       b.type = 'button';
       b.dataset.path = c.path;
       b.title = c.path;
+      if (i === 0) {
+        b.innerHTML = CRUMB_HOME;
+        b.setAttribute('aria-label', c.path);
+      } else {
+        b.textContent = c.name;
+      }
       b.addEventListener('click', () => void this.go(c.path));
       this.acceptDrops(b, c.path);
       this.crumbsEl.append(b);
+      if (at === 0 && folded.length) {
+        const more = el('button', 'crumb more');
+        more.type = 'button';
+        more.innerHTML = CRUMB_MORE;
+        const names = folded.map((f) => list[f]?.name ?? '').join(' / ');
+        more.title = `Show one more level (${names})`;
+        more.setAttribute('aria-label', more.title);
+        more.addEventListener('click', () => {
+          this.crumbsUnfolded++;
+          this.renderCrumbs();
+        });
+        this.crumbsEl.append(sep(), more);
+      }
     });
+    if (!this.crumbGlider) {
+      const pick = (): HTMLElement | null => this.crumbsEl.querySelector<HTMLElement>('.crumb:hover') ?? this.crumbsEl.querySelector<HTMLElement>('.crumb.current');
+      const glider = new Glider(this.crumbsEl, pick);
+      this.crumbGlider = glider;
+      this.crumbsEl.addEventListener('pointerover', () => glider.sync());
+      this.crumbsEl.addEventListener('pointerleave', () => glider.sync());
+    }
     // A click on the free space edits the path, as in a file manager.
     this.crumbsEl.onclick = (e) => {
       if (e.target === this.crumbsEl) this.editPath(true);
     };
   }
+
+  /** The folder the path bar was last drawn for, and how many folded levels "more" has given back. */
+  private crumbsFor = '';
+  private crumbsUnfolded = 0;
+  private crumbGlider: Glider | undefined;
 
   private toggleTree(): void {
     treeShown = !treeShown;

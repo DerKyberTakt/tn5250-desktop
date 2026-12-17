@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Glider, gliderBox, travel } from '../../src/desktop/glider';
+import { MOON_DOTS, SUN_DOTS, dotPicture, makeRocker } from '../../src/desktop/rocker';
+
+/** A bar of 300 px with three items of 100 px; jsdom lays nothing out, so the sizes are given. */
+function bar(): { bar: HTMLElement; items: HTMLElement[] } {
+  const b = document.createElement('div');
+  Object.defineProperty(b, 'clientWidth', { value: 300 });
+  Object.defineProperty(b, 'clientHeight', { value: 30 });
+  const items = [0, 1, 2].map((i) => {
+    const t = document.createElement('div');
+    t.className = 'tab';
+    Object.defineProperty(t, 'offsetLeft', { value: i * 100, configurable: true });
+    Object.defineProperty(t, 'offsetTop', { value: 3 });
+    Object.defineProperty(t, 'offsetWidth', { value: 100, configurable: true });
+    Object.defineProperty(t, 'offsetHeight', { value: 24 });
+    b.append(t);
+    return t;
+  });
+  document.body.append(b);
+  return { bar: b, items };
+}
+
+describe('glider', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('measures the place of an item from all four sides of the bar', () => {
+    expect(gliderBox({ clientWidth: 300, clientHeight: 30 }, { offsetLeft: 100, offsetTop: 3, offsetWidth: 100, offsetHeight: 24 })).toEqual({ left: 100, right: 100, top: 3, bottom: 3 });
+  });
+
+  it('knows the way of a journey', () => {
+    const at = (left: number) => ({ left, right: 0, top: 0, bottom: 0 });
+    expect(travel(undefined, at(10))).toBe('none');
+    expect(travel(at(0), at(100))).toBe('right');
+    expect(travel(at(100), at(0))).toBe('left');
+    expect(travel(at(100), at(100))).toBe('none');
+  });
+
+  it('stands behind the chosen item, at once the first time and with a journey afterwards', () => {
+    const { bar: b, items } = bar();
+    items[0]!.classList.add('active');
+    const g = new Glider(b, () => b.querySelector<HTMLElement>('.tab.active'));
+    expect(b.classList.contains('has-glider')).toBe(true);
+    expect(b.classList.contains('glider-on')).toBe(true);
+    expect(b.classList.contains('glider-still')).toBe(true);
+    expect(b.style.getPropertyValue('--g-l')).toBe('0px');
+    expect(b.style.getPropertyValue('--g-r')).toBe('200px');
+
+    items[0]!.classList.remove('active');
+    items[2]!.classList.add('active');
+    g.sync();
+    expect(b.style.getPropertyValue('--g-l')).toBe('200px');
+    expect(b.style.getPropertyValue('--g-r')).toBe('0px');
+    expect(b.classList.contains('glider-right')).toBe(true);
+    expect(b.classList.contains('glider-travel')).toBe(true);
+    expect(b.classList.contains('glider-still')).toBe(false);
+
+    items[2]!.classList.remove('active');
+    items[1]!.classList.add('active');
+    g.sync();
+    expect(b.classList.contains('glider-left')).toBe(true);
+    expect(b.classList.contains('glider-right')).toBe(false);
+    g.dispose();
+  });
+
+  it('does not travel when the same item only changed its place or size', () => {
+    const { bar: b, items } = bar();
+    items[1]!.classList.add('active');
+    const g = new Glider(b, () => b.querySelector<HTMLElement>('.tab.active'));
+    Object.defineProperty(items[1]!, 'offsetWidth', { value: 140, configurable: true });
+    g.sync();
+    expect(b.style.getPropertyValue('--g-r')).toBe('60px');
+    expect(b.classList.contains('glider-still')).toBe(true);
+    expect(b.classList.contains('glider-travel')).toBe(false);
+    g.dispose();
+  });
+
+  it('hides without a chosen item and while the chosen one is dragged', () => {
+    const { bar: b, items } = bar();
+    const g = new Glider(b, () => b.querySelector<HTMLElement>('.tab.active'));
+    expect(b.classList.contains('glider-on')).toBe(false);
+    items[0]!.classList.add('active');
+    g.sync();
+    expect(b.classList.contains('glider-on')).toBe(true);
+    items[0]!.classList.add('dragging');
+    g.sync();
+    expect(b.classList.contains('glider-on')).toBe(false);
+    g.dispose();
+  });
+
+  it("takes the light of a connection's own colour", () => {
+    const { bar: b, items } = bar();
+    items[0]!.classList.add('active', 'coloured');
+    items[0]!.style.setProperty('--tab-color', '#ff8800');
+    const g = new Glider(b, () => b.querySelector<HTMLElement>('.tab.active'));
+    expect(b.style.getPropertyValue('--g-color')).toBe('#ff8800');
+    items[0]!.classList.remove('active');
+    items[1]!.classList.add('active');
+    g.sync();
+    expect(b.style.getPropertyValue('--g-color')).toBe('');
+    g.dispose();
+  });
+});
+
+describe('rocker', () => {
+  it('draws a picture of dots', () => {
+    const svg = dotPicture(document, ['#.', '.#']);
+    expect(svg.getAttribute('viewBox')).toBe('0 0 2 2');
+    expect(svg.querySelectorAll('circle')).toHaveLength(2);
+    expect(dotPicture(document, SUN_DOTS).querySelectorAll('circle').length).toBeGreaterThan(20);
+    expect(dotPicture(document, MOON_DOTS).querySelectorAll('circle').length).toBeGreaterThan(20);
+  });
+
+  it('is a switch that asks for the other state and shows the one it is given', () => {
+    const asked = vi.fn<(next: boolean) => void>();
+    const r = makeRocker(document, { name: 'Dark mode', className: 'rocker-theme', off: { dots: SUN_DOTS, label: 'light' }, on: { dots: MOON_DOTS, label: 'dark' }, onToggle: asked });
+    expect(r.element.getAttribute('role')).toBe('switch');
+    expect(r.element.getAttribute('aria-label')).toBe('Dark mode');
+    expect(r.element.getAttribute('aria-checked')).toBe('false');
+    expect(r.element.title).toBe('Dark mode: light');
+    r.element.click();
+    // The owner decides: the press alone changes nothing.
+    expect(asked).toHaveBeenCalledWith(true);
+    expect(r.on).toBe(false);
+    r.set(true, 'Dark. Press for light.');
+    expect(r.on).toBe(true);
+    expect(r.element.getAttribute('aria-checked')).toBe('true');
+    expect(r.element.title).toBe('Dark. Press for light.');
+    r.element.click();
+    expect(asked).toHaveBeenLastCalledWith(false);
+  });
+
+  it('does not take the keyboard focus from the session on a press', () => {
+    const r = makeRocker(document, { name: 'Connection', off: { dots: ['#'], label: 'off' }, on: { dots: ['#'], label: 'on' }, onToggle: () => undefined });
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    r.element.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+  });
+});

@@ -66,6 +66,21 @@ function submitKey(label: string, className = 'primary'): HTMLButtonElement {
   return b;
 }
 
+/**
+ * Takes a closed dialog out of the page. The style sheet lets it fade and sink for a moment after it
+ * closed; it is removed when that is over (at once where nothing moves).
+ */
+export function retire(dialog: HTMLDialogElement): void {
+  const still = typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (still) dialog.remove();
+  else setTimeout(() => dialog.remove(), 220);
+}
+
+/** The title row of a dialog, for the dialogs other files build. */
+export function dialogHead(title: string, dialog: HTMLDialogElement, escTitle = 'Cancel (Esc)'): HTMLDivElement {
+  return head(title, dialog, escTitle);
+}
+
 /** The title row: the heading on the left, the ESC key on the right. */
 function head(title: string, dialog: HTMLDialogElement, escTitle = 'Cancel (Esc)'): HTMLDivElement {
   const h = el('div', 'head');
@@ -113,7 +128,7 @@ export function formDialog(title: string, fields: Field[], okLabel = 'OK', note?
       result = inputs.map((i) => (i.type === 'checkbox' ? (i.checked ? 'true' : '') : i.value));
     };
     dialog.onclose = () => {
-      dialog.remove();
+      retire(dialog);
       resolve(result);
     };
     dialog.showModal();
@@ -158,7 +173,7 @@ export function confirmDialog(title: string, message: string, okLabel = 'OK', op
     dialog.append(form);
     document.body.append(dialog);
     dialog.onclose = () => {
-      dialog.remove();
+      retire(dialog);
       resolve(ok || dialog.returnValue === 'ok');
     };
     dialog.showModal();
@@ -246,7 +261,7 @@ export function updateDialog(title: string, o: UpdateDialogOptions): Promise<boo
     dialog.append(form);
     document.body.append(dialog);
     dialog.onclose = () => {
-      dialog.remove();
+      retire(dialog);
       resolve(ok || dialog.returnValue === 'ok');
     };
     dialog.showModal();
@@ -269,7 +284,7 @@ export function messageDialog(title: string, lines: string[]): Promise<void> {
     dialog.append(form);
     document.body.append(dialog);
     dialog.onclose = () => {
-      dialog.remove();
+      retire(dialog);
       resolve();
     };
     dialog.showModal();
@@ -341,7 +356,7 @@ export function iconListDialog(
     dialog.append(form);
     document.body.append(dialog);
     dialog.onclose = () => {
-      dialog.remove();
+      retire(dialog);
       resolve(result);
     };
     dialog.showModal();
@@ -390,7 +405,7 @@ export function listDialog(
     dialog.append(form);
     document.body.append(dialog);
     dialog.onclose = () => {
-      dialog.remove();
+      retire(dialog);
       resolve(result);
     };
     dialog.showModal();
@@ -446,7 +461,7 @@ export function checkListDialog(title: string, note: string, rows: CheckRow[], o
     dialog.append(form);
     document.body.append(dialog);
     dialog.onclose = () => {
-      dialog.remove();
+      retire(dialog);
       resolve(result);
     };
     dialog.showModal();
@@ -488,7 +503,7 @@ export function choiceDialog(title: string, lines: string[], buttons: string[]):
     dialog.append(form);
     document.body.append(dialog);
     dialog.onclose = () => {
-      dialog.remove();
+      retire(dialog);
       resolve(result);
     };
     dialog.showModal();
@@ -574,7 +589,7 @@ export function downloadDialog(what: string, pickFolder: () => Promise<string>, 
       result = { dest: desktop.checked ? 'desktop' : other.checked ? folder : 'downloads', utf8: utf8.checked };
     };
     dialog.onclose = () => {
-      dialog.remove();
+      retire(dialog);
       resolve(result);
     };
     dialog.showModal();
