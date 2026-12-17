@@ -55,6 +55,8 @@ export const ICONS = {
   ),
   /** Split right: a window with a second pane beside the first. */
   split: svg('<rect x="3" y="5" width="18" height="14" rx="1.5" stroke="currentColor"/><path d="M12 5v14" stroke="currentColor"/><path d="M15 10.5 17.5 12 15 13.5" stroke="#2e9b48" stroke-width="1.6"/>'),
+  /** Arrange the panes: a window in three parts. */
+  layout: svg('<rect x="3" y="4.5" width="18" height="15" rx="2" stroke="currentColor"/><path d="M12 4.5v15M12 12h9" stroke="currentColor"/>'),
   /** Unsplit: the pane folds back into the tab bar. */
   unsplit: svg('<rect x="3" y="5" width="18" height="14" rx="1.5" stroke="currentColor"/><path d="M12 5v14" stroke="currentColor"/><path d="m18 10.5-2.5 1.5 2.5 1.5" stroke="#c4372c" stroke-width="1.6"/>'),
   /** A file viewer tab: a page with lines. */

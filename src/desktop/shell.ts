@@ -28,6 +28,8 @@ import { watchRecording, MacroRecorder, describeStep, macrosFromJson, macrosToJs
 import { macroEditorDialog } from './macroEditor';
 import { cleanName, macroImportPreview } from './macroImport';
 import { dragHandle, type HandleDrag } from './dragHandle';
+import { PRESET_PANES, isPinned, pin, pinAnywhere, pinned, placeOf, preset, single, swapIn, unpin, zoneAt, type Cell, type Layout, type Preset, type Rect, type Side } from './paneLayout';
+import { waterRipple } from './ripple';
 import { Glider } from './glider';
 import { startPreloader } from './preloader';
 import { MOON_DOTS, OFF_DOTS, ON_DOTS, SUN_DOTS, makeRocker, type Rocker } from './rocker';
@@ -91,10 +93,10 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   /** The session the back bar shows now. */
   private backEntry: Entry | undefined;
   /** Session tabs live in the tab bar; the tools (IFS, SQL, viewers, Settings) in the strip right of the tool bar. */
-  private readonly drag = new TabDrag<Entry>(this.dragHost(byId<HTMLDivElement>('tabbar'), (e) => e.kind === 'terminal' && e !== this.split));
-  /** The session shown in the pane right of the others (View/Window > Split Right); its tab sits above that pane. */
-  private split: Entry | undefined;
-  private readonly toolDrag = new TabDrag<Entry>(this.dragHost(byId<HTMLDivElement>('toolstrip'), (e) => e.kind !== 'terminal' && e !== this.split));
+  private readonly drag = new TabDrag<Entry>(this.dragHost(byId<HTMLDivElement>('tabbar'), (e) => e.kind === 'terminal' && !this.pinnedIn(e)));
+  /** The panes: the tabbed area and the tabs that stand in a pane of their own beside, above or below it (paneLayout.ts). */
+  private layout: Layout<Entry> = single();
+  private readonly toolDrag = new TabDrag<Entry>(this.dragHost(byId<HTMLDivElement>('toolstrip'), (e) => e.kind !== 'terminal' && !this.pinnedIn(e)));
 
   private dragHost(bar: HTMLDivElement, inBar: (e: Entry) => boolean): DragHost<Entry> {
     return {
@@ -144,10 +146,15 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   private readonly backbar = byId<HTMLDivElement>('backbar');
   private readonly backLabel = byId<HTMLSpanElement>('backbar-label');
   private readonly frames = byId<HTMLElement>('frames');
-  private readonly pane2 = byId<HTMLElement>('pane2');
-  private readonly paneSplit = byId<HTMLDivElement>('pane-split');
-  /** The split pane's tab, in the tab row above the pane (not in the pane: the tabs sit side by side). */
-  private readonly paneTabs = byId<HTMLDivElement>('pane-tabs');
+  /** The work area: the column of the tabbed area and, beside it, a column of panes when there is one. */
+  private readonly work = byId<HTMLElement>('work');
+  private readonly colMain = byId<HTMLElement>('col-main');
+  private colSide: HTMLElement | undefined;
+  private colSplit: HTMLElement | undefined;
+  /** The panes' elements, by the tab that stands in each. */
+  private readonly panes = new Map<Entry, HTMLElement>();
+  /** The tab the keyboard is in: a pane's own tab, or the one in front. */
+  private keyboardEntry: Entry | undefined;
   private readonly tabrow = byId<HTMLDivElement>('tabrow');
   private readonly empty = byId<HTMLDivElement>('empty');
   private readonly sidebar = byId<HTMLElement>('sidebar');
@@ -213,8 +220,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.bindSidebar();
     loading?.progress(0.7);
     this.statusText.addEventListener('click', () => this.toggleLog());
-    dragHandle(this.paneSplit, () => this.paneResize());
-    new ResizeObserver(() => this.syncPaneTabs()).observe(this.pane2);
+    this.watchKeyboard();
     byId<HTMLButtonElement>('log-close').addEventListener('click', () => this.toggleLog(false));
     this.renderSessions();
     window.addEventListener('message', (ev) => this.onFrameMessage(ev));
@@ -807,7 +813,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
    * into their new places (FLIP); the dragged one stays under the pointer.
    */
   private liveReorder(entry: Entry, to: number): void {
-    if (!this.entries.includes(entry)) return;
+    if (!this.entries.includes(entry) || this.pinnedIn(entry)) return;
     const inBar = this.sameBar(entry);
     const others = this.entries.filter((e) => e !== entry && inBar(e)).map((e) => [e, e.button] as const);
     const before = snapshot(others);
@@ -830,102 +836,288 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
 
   private sameBar(entry: Entry): (e: Entry) => boolean {
     const terminal = entry.kind === 'terminal';
-    return (e) => (e.kind === 'terminal') === terminal && e !== this.split;
+    return (e) => (e.kind === 'terminal') === terminal && !this.pinnedIn(e);
   }
 
-  // --- split view ---
+  // --- panes: the tabbed area and up to three tabs in panes of their own (paneLayout.ts) ---
 
-  /** A tab that can stand in the pane on the right: a session, the IFS, Run SQL Scripts, a viewer. With one tab there is nothing to stand beside. */
-  private canSplit(entry: Entry | undefined): entry is Entry {
-    return !!entry && entry.kind !== 'settings' && entry !== this.split && this.entries.length > 1;
+  private pinnedIn(entry: Entry | undefined): boolean {
+    return !!entry && isPinned(this.layout, entry);
   }
 
   /**
-   * Where a dragged tab would land in this window: on the right half it gets the pane there
-   * (beside what is in front); the pane's own tab on the left half goes back among the others.
+   * A tab that can stand in a pane of its own: a session, the IFS, Run SQL Scripts, a viewer. Another
+   * tab must be left for the tabbed area, which never stands empty.
+   */
+  private canSplit(entry: Entry | undefined): entry is Entry {
+    return !!entry && entry.kind !== 'settings' && this.entries.some((e) => e !== entry && !this.pinnedIn(e));
+  }
+
+  /**
+   * Where a dragged tab would land in this window and what happens there: a pane at an edge of the
+   * work area or of a pane, the place of another pane's tab, or back among the tabs.
    */
   private dropZone(entry: Entry, at: Point): DropZone | undefined {
-    const main = this.frames.getBoundingClientRect();
-    const pane = this.pane2.hidden ? undefined : this.pane2.getBoundingClientRect();
-    const right = pane ? pane.right : main.right;
-    if (at.y < main.top || at.y > main.bottom || at.x < main.left || at.x > right) return undefined;
-    const middle = pane ? pane.left : main.left + (right - main.left) / 2;
-    if (entry === this.split) {
-      if (at.x >= middle) return undefined;
-      return { left: main.left, top: main.top, width: middle - main.left, height: main.height, label: 'Back among the tabs', drop: () => this.unsplit() };
+    if (!this.canSplit(entry)) return undefined;
+    const box = (r: DOMRect): Rect => ({ left: r.left, top: r.top, width: r.width, height: r.height });
+    const rects: Array<{ cell: Cell<Entry>; rect: Rect }> = [{ cell: 'main', rect: box(this.frames.getBoundingClientRect()) }];
+    for (const [e, pane] of this.panes) rects.push({ cell: e, rect: box(pane.getBoundingClientRect()) });
+    const zone = zoneAt(this.layout, rects, box(this.work.getBoundingClientRect()), entry, at.x, at.y);
+    if (!zone) return undefined;
+    if (zone.kind === 'back') return { ...zone.rect, label: 'Back among the tabs', drop: () => this.unpinTab(entry) };
+    if (zone.kind === 'into') {
+      const other = zone.anchor;
+      return { ...zone.rect, label: `In place of ${other.tab.title}`, drop: () => this.setLayout(swapIn(this.layout, entry, other), entry) };
     }
-    if (at.x < middle || !this.canSplit(entry)) return undefined;
-    const label = this.split ? `In the pane, in place of ${this.split.tab.title}` : 'Split right';
-    return { left: middle, top: main.top, width: right - middle, height: main.height, label, drop: () => this.splitRight(entry) };
+    const words: Record<Side, string> = { left: 'Split left', right: 'Split right', up: 'Split up', down: 'Split down' };
+    const { anchor, side } = zone;
+    return { ...zone.rect, label: words[side], drop: () => this.setLayout(pin(this.layout, entry, anchor, side), entry) };
   }
 
-  /** Shows a tab in a pane of its own right of the others; the pane holds one tab, its tab key above it. */
-  private splitRight(entry: Entry): void {
-    if (entry.kind === 'settings') return;
-    if (this.split === entry) return;
-    if (this.split) this.unsplit(false);
-    this.split = entry;
-    const frames = this.pane2.querySelector('.pane-frames') as HTMLElement;
-    this.paneTabs.append(entry.button);
-    frames.append(entry.tab.frame);
-    entry.button.classList.add('in-pane');
-    entry.tab.frame.classList.add('active');
-    this.pane2.hidden = false;
-    this.paneSplit.hidden = false;
-    this.paneTabs.hidden = false;
-    this.syncPaneTabs();
-    if (this.active === entry) {
-      // What stays on the left: the session last in front, else whatever else is open.
-      const session = this.lastSession && this.lastSession !== entry && this.entries.includes(this.lastSession) ? this.lastSession : undefined;
-      const other = session ?? this.entries.find((e) => e !== entry);
+  /** Gives a tab a pane of its own: on that side of the tabbed area, or wherever there is room. */
+  private pinTab(entry: Entry, side?: Side): void {
+    if (!this.canSplit(entry)) return;
+    let next = side ? pin(this.layout, entry, 'main', side) : this.layout;
+    if (next === this.layout) next = pinAnywhere(this.layout, entry);
+    this.setLayout(next, entry);
+  }
+
+  /** A pane's tab goes back among the tabs (and to the front, unless told otherwise). */
+  private unpinTab(entry: Entry, bringToFront = true): void {
+    if (!this.pinnedIn(entry)) return;
+    this.setLayout(unpin(this.layout, entry));
+    if (bringToFront && this.entries.includes(entry)) this.activate(entry);
+  }
+
+  /**
+   * A ready-made arrangement: the tab in front keeps the tabbed area; the panes go to the tabs that
+   * have one already, then to the other tabs in their order.
+   */
+  private arrange(name: Preset): void {
+    const front = this.active;
+    const others = [...pinned(this.layout), ...this.entries.filter((e) => e !== front && e.kind !== 'settings' && !this.pinnedIn(e))];
+    const wanted = PRESET_PANES[name];
+    if (wanted && !others.length) {
+      this.notify('Open a second tab first: there is nothing to put beside this one');
+      return;
+    }
+    this.setLayout(preset(name, others.slice(0, wanted)));
+    if (others.length < wanted) this.notify(`${others.length + 1} of ${wanted + 1} panes filled: open more tabs for the rest`);
+  }
+
+  /**
+   * Shows a layout. Panes are made for the tabs that got one and taken from those that lost theirs.
+   * A session's frame is a document of its own and loads again whenever it is moved in the page, so
+   * nothing is moved that can stay: the tabbed area never moves (its column is placed by `order`),
+   * and a pane only when it changes columns.
+   */
+  private setLayout(next: Layout<Entry>, focus?: Entry): void {
+    if (next === this.layout) return;
+    const before = pinned(this.layout);
+    const now = pinned(next);
+    this.layout = next;
+    let returned = false;
+    for (const e of before) {
+      if (now.includes(e)) continue;
+      const pane = this.panes.get(e);
+      this.panes.delete(e);
+      e.button.classList.remove('in-pane');
+      this.frames.append(e.tab.frame);
+      e.tab.frame.classList.toggle('active', e === this.active);
+      pane?.remove();
+      returned = true;
+    }
+    for (const e of now) {
+      if (this.panes.has(e)) continue;
+      const pane = el('section', 'pane');
+      const head = el('div', 'pane-head');
+      head.setAttribute('role', 'tablist');
+      const frames = el('div', 'pane-frames');
+      pane.append(head, frames);
+      head.append(e.button);
+      frames.append(e.tab.frame);
+      e.button.classList.add('in-pane');
+      e.tab.frame.classList.add('active');
+      this.panes.set(e, pane);
+    }
+    // The bars hold the tabs without a pane, in the entries' order.
+    if (returned) for (const e of this.entries) if (!now.includes(e)) this.barOf(e).append(e.button);
+    // The tab in front got a pane: another session takes the tabbed area, else whatever has no pane.
+    if (this.active && now.includes(this.active)) {
+      const free = (e: Entry): boolean => !now.includes(e);
+      const other = this.entries.find((e) => free(e) && e.kind === 'terminal') ?? this.entries.find(free);
+      this.active = undefined;
       if (other) this.activate(other);
-      else this.active = undefined;
     }
-    this.renderTabButton(entry);
+    const main = placeOf(next, 'main') ?? { column: 0, row: 0 };
+    const sideIndex = next.length > 1 ? 1 - main.column : -1;
+    const sideCells = sideIndex >= 0 ? (next[sideIndex] ?? []) : [];
+    if (sideCells.length && !this.colSide) {
+      const side = el('div', 'pane-col sized');
+      side.style.width = '50%';
+      const handle = el('div', 'col-split');
+      handle.title = 'Drag to resize';
+      dragHandle(handle, () => this.columnResize());
+      this.work.append(side, handle);
+      this.colSide = side;
+      this.colSplit = handle;
+    }
+    this.fillColumn(this.colMain, next[main.column] ?? ['main']);
+    if (this.colSide && this.colSplit) {
+      if (sideCells.length) {
+        const left = sideIndex === 0;
+        this.colSide.style.order = left ? '0' : '4';
+        this.colSplit.style.order = left ? '1' : '3';
+        this.fillColumn(this.colSide, sideCells);
+      } else {
+        this.colSide.remove();
+        this.colSplit.remove();
+        this.colSide = undefined;
+        this.colSplit = undefined;
+      }
+    }
+    for (const e of new Set([...before, ...now])) if (this.entries.includes(e)) this.renderTabButton(e);
     this.refresh();
-    entry.tab.focus();
+    (focus && this.entries.includes(focus) ? focus : this.active)?.tab.focus();
   }
 
-  /** The pane's session goes back among the tabs (and to the front, unless told otherwise). */
-  private unsplit(bringToFront = true): void {
-    const entry = this.split;
-    if (!entry) return;
-    this.split = undefined;
-    entry.button.classList.remove('in-pane');
-    // Back into its bar (sessions in the tab bar, tools in the strip), in the entries' order.
-    const bar = entry.kind === 'terminal' ? this.tabbar : this.toolstrip;
-    for (const e of this.entries) if ((e.kind === 'terminal') === (entry.kind === 'terminal')) bar.append(e.button);
-    this.frames.append(entry.tab.frame);
-    this.pane2.hidden = true;
-    this.paneSplit.hidden = true;
-    this.paneTabs.hidden = true;
-    this.renderTabButton(entry);
-    if (bringToFront) this.activate(entry);
-    else {
-      entry.tab.frame.classList.toggle('active', entry === this.active);
-      this.refresh();
+  /**
+   * Puts a column's cells in their places (by `order`, so what is there already is not moved) and
+   * the divider between two. Of two cells one has a height of its own: the pane beside the tabbed
+   * area, or the lower of two panes.
+   */
+  private fillColumn(column: HTMLElement, cells: Array<Cell<Entry>>): void {
+    const els = cells.map((cell) => (cell === 'main' ? this.frames : this.panes.get(cell)));
+    els.forEach((e, row) => {
+      if (!e) return;
+      if (e.parentElement !== column) column.append(e);
+      e.style.order = String(row * 2);
+    });
+    const sized = els.length === 2 ? (els.find((e) => e !== this.frames && cells.includes('main')) ?? els[1]) : undefined;
+    for (const e of els) {
+      if (!e || e === this.frames) continue;
+      const on = e === sized;
+      if (!on) e.style.height = '';
+      else if (!e.classList.contains('sized')) e.style.height = '50%';
+      e.classList.toggle('sized', on);
     }
+    let handle = column.querySelector<HTMLElement>(':scope > .row-split');
+    if (els.length === 2) {
+      if (!handle) {
+        handle = el('div', 'row-split');
+        handle.title = 'Drag to resize';
+        dragHandle(handle, () => this.rowResize(column));
+        column.append(handle);
+      }
+      handle.style.order = '1';
+    } else handle?.remove();
   }
 
-  /** The pane's tab is as wide as the pane plus the divider, so the tab stands above its pane. */
-  private syncPaneTabs(): void {
-    if (this.pane2.hidden) return;
-    const w = this.pane2.getBoundingClientRect().width + this.paneSplit.getBoundingClientRect().width;
-    this.paneTabs.style.width = `${Math.round(w)}px`;
-  }
-
-  /** The divider of the split, dragged: the pane on the right grows to the left and shrinks to the right. */
-  private paneResize(): HandleDrag {
-    const startW = this.pane2.getBoundingClientRect().width;
+  /** The divider between the columns, dragged: the column beside the tabbed one grows toward it and shrinks away from it. */
+  private columnResize(): HandleDrag | undefined {
+    const side = this.colSide;
+    if (!side) return undefined;
+    const startW = side.getBoundingClientRect().width;
+    const left = side.style.order === '0';
     return {
       move: (dx) => {
-        this.pane2.style.width = `${Math.max(240, startW - dx)}px`;
+        side.style.width = `${Math.max(240, left ? startW + dx : startW - dx)}px`;
       },
     };
   }
 
-  /** Water-drop rings at a client point: the pointer crossing the edge, or a tab landing. */
-  private splash(p: Point, kind: 'leave' | 'enter' | 'land'): void {
+  /** The divider between two cells of a column, dragged. */
+  private rowResize(column: HTMLElement): HandleDrag | undefined {
+    const sized = column.querySelector<HTMLElement>(':scope > .pane.sized');
+    if (!sized) return undefined;
+    const startH = sized.getBoundingClientRect().height;
+    const below = Number(sized.style.order) > 1;
+    return {
+      move: (_dx, dy) => {
+        sized.style.height = `${Math.max(120, below ? startH - dy : startH + dy)}px`;
+      },
+    };
+  }
+
+  /** The arrangements as small pictures under the layout key of the top row: a press, and the tabs take those places. */
+  private layoutPicker(): void {
+    const open = document.querySelector('.layout-pop');
+    if (open) {
+      open.dispatchEvent(new Event('close'));
+      return;
+    }
+    const anchor = document.querySelector<HTMLElement>('.title-tool-layout');
+    if (!anchor) return;
+    const pop = el('div', 'layout-pop');
+    pop.setAttribute('role', 'menu');
+    pop.setAttribute('aria-label', 'Arrange the panes');
+    // The cells of each picture in reading order; "m" is the tabbed area.
+    const choices: Array<[Preset, string, string[]]> = [
+      ['one', 'One pane', ['m']],
+      ['two-columns', 'Two, side by side', ['m', '']],
+      ['two-rows', 'Two, one above the other', ['m', '']],
+      ['main-and-stack', 'One on the left, two stacked on the right', ['m tall', '', '']],
+      ['stack-and-main', 'Two stacked on the left, one on the right', ['', 'm tall', '']],
+      ['grid', 'Four', ['m', '', '', '']],
+    ];
+    const close = (): void => {
+      pop.remove();
+      document.removeEventListener('mousedown', away, true);
+      document.removeEventListener('keydown', key, true);
+      window.removeEventListener('blur', close);
+    };
+    const away = (ev: MouseEvent): void => {
+      if (ev.target instanceof Node && (pop.contains(ev.target) || anchor.contains(ev.target))) return;
+      close();
+    };
+    const key = (ev: KeyboardEvent): void => {
+      if (ev.key === 'Escape') close();
+    };
+    for (const [name, label, cells] of choices) {
+      const b = el('button', `layout-choice layout-${name}`);
+      b.type = 'button';
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.setAttribute('role', 'menuitem');
+      for (const cell of cells) b.append(el('i', cell));
+      b.addEventListener('mousedown', (ev) => ev.preventDefault());
+      b.addEventListener('click', () => {
+        close();
+        this.arrange(name);
+      });
+      pop.append(b);
+    }
+    const r = anchor.getBoundingClientRect();
+    pop.style.top = `${Math.round(r.bottom + 6)}px`;
+    pop.style.right = `${Math.max(6, Math.round(window.innerWidth - r.right - 40))}px`;
+    document.body.append(pop);
+    pop.addEventListener('close', close);
+    document.addEventListener('mousedown', away, true);
+    document.addEventListener('keydown', key, true);
+    // A press inside a session (a document of its own) shows here only as the window losing the focus.
+    window.addEventListener('blur', close);
+  }
+
+  /**
+   * Keeps track of the tab the keyboard is in, so the tools act on a pane's session while one types
+   * there, and the pane shows that it has the keyboard.
+   */
+  private watchKeyboard(): void {
+    const look = (): void => {
+      const a = document.activeElement;
+      const e = a ? this.entries.find((x) => x.tab.frame === a || x.tab.frame.contains(a)) : undefined;
+      if (!e || e === this.keyboardEntry) return;
+      this.keyboardEntry = e;
+      for (const [entry, pane] of this.panes) pane.classList.toggle('has-keyboard', entry === e);
+      this.refresh();
+    };
+    document.addEventListener('focusin', look);
+    // Focus that goes into a session (a document of its own) shows here only as the window losing it.
+    window.addEventListener('blur', () => setTimeout(look, 0));
+  }
+
+  /** Water-drop rings at a client point: the pointer crossing the window's edge with a tab. */
+  private splash(p: Point, kind: 'leave' | 'enter'): void {
     if (reducedMotion()) return;
     const s = el('div', `splash ${kind}`);
     s.style.left = `${p.x}px`;
@@ -958,6 +1150,18 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   private async mergeTab(entry: Entry, window: string, at?: Point): Promise<void> {
     await this.moveTab(entry, window, at);
     void goApp().WindowFocus(window).catch(() => undefined);
+  }
+
+  /**
+   * A tab another window handed over has landed. The tab relaxes into the bar like a drop, and the
+   * work area takes it as water would: waves run out from the drop point over everything on show.
+   * Without a drop point (a menu moved the tab) they start in the middle.
+   */
+  private landed(entry: Entry, at?: Point): void {
+    this.dropIn(entry);
+    const area = this.work.getBoundingClientRect();
+    const p = at ? this.clientFromScreen(at) : { x: area.left + area.width / 2, y: area.top + area.height / 2 };
+    void waterRipple(this.work, { x: Math.max(area.left, Math.min(p.x, area.right)), y: Math.max(area.top, Math.min(p.y, area.bottom)) });
   }
 
   /** The tab a window just adopted lands like a drop: the blob relaxes into a tab, the bar ripples. */
@@ -1004,23 +1208,24 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     close.addEventListener('click', () => void this.close(entry));
     b.append(label);
     if (entry.kind !== 'settings') {
-      const inPane = entry === this.split;
+      const inPane = this.pinnedIn(entry);
       const split = el('button', 'split');
       split.type = 'button';
-      split.title = inPane ? 'Back among the tabs (unsplit)' : 'Show in a pane on the right (split); or drag the tab onto the right half of the window';
+      split.title = inPane ? 'Back among the tabs (unsplit)' : 'Show in a pane of its own (split); or drag the tab to an edge of the window or of a pane';
       split.innerHTML = ICONS[inPane ? 'unsplit' : 'split'];
       split.addEventListener('mousedown', (ev) => ev.stopPropagation());
-      split.addEventListener('click', () => (inPane ? this.unsplit() : this.splitRight(entry)));
+      split.addEventListener('click', () => (inPane ? this.unpinTab(entry) : this.pinTab(entry)));
       b.append(split);
     }
     b.append(close);
-    b.classList.toggle('active', entry === this.active);
-    b.setAttribute('aria-selected', String(entry === this.active));
+    const shown = entry === this.active || this.pinnedIn(entry);
+    b.classList.toggle('active', shown);
+    b.setAttribute('aria-selected', String(shown));
   }
 
   private activate(entry: Entry): void {
-    if (entry === this.split) {
-      // The pane's session is always on show; a click on its tab only gives it the keyboard.
+    if (this.pinnedIn(entry)) {
+      // A pane's tab is always on show; a click on it only gives it the keyboard.
       entry.tab.focus();
       return;
     }
@@ -1028,9 +1233,10 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.active = entry;
     if (entry.kind === 'terminal') this.lastSession = entry;
     for (const e of this.entries) {
-      e.tab.frame.classList.toggle('active', e === entry || e === this.split);
-      e.button.classList.toggle('active', e === entry || e === this.split);
-      e.button.setAttribute('aria-selected', String(e === entry || e === this.split));
+      const shown = e === entry || this.pinnedIn(e);
+      e.tab.frame.classList.toggle('active', shown);
+      e.button.classList.toggle('active', shown);
+      e.button.setAttribute('aria-selected', String(shown));
     }
     if (previous !== entry) entry.button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     this.refresh();
@@ -1057,12 +1263,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   private removeEntry(entry: Entry, handedOver = false): void {
     const i = this.entries.indexOf(entry);
     if (i < 0) return;
-    if (entry === this.split) {
-      this.split = undefined;
-      this.pane2.hidden = true;
-      this.paneSplit.hidden = true;
-      this.paneTabs.hidden = true;
-    }
+    if (this.pinnedIn(entry)) this.setLayout(unpin(this.layout, entry));
     this.entries.splice(i, 1);
     if (handedOver && (entry.kind === 'ifs' || entry.kind === 'sql')) entry.tab.dispose({ keepSession: true });
     else entry.tab.dispose();
@@ -1071,9 +1272,15 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.toolDrag.detach(entry);
     if (this.active === entry) {
       this.active = undefined;
-      const next = this.entries[Math.min(i, this.entries.length - 1)];
+      // What comes to the front: the next tab that has no pane of its own, else the one before.
+      const free = (e: Entry): boolean => !this.pinnedIn(e);
+      const next = this.entries.slice(i).find(free) ?? this.entries.slice(0, i).reverse().find(free);
       if (next) this.activate(next);
     }
+    // The tabbed area must not stand empty beside a pane: the first pane's tab comes back into it.
+    const lone = pinned(this.layout)[0];
+    if (lone && !this.entries.some((e) => !this.pinnedIn(e))) this.unpinTab(lone);
+    if (this.keyboardEntry === entry) this.keyboardEntry = undefined;
     if (!this.entries.length) this.sidebar.hidden = false;
     this.refresh();
     this.focusActive();
@@ -1178,7 +1385,10 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.active?.tab.focus();
   }
 
+  /** The session the tools act on: a pane's session while the keyboard is in it, else the session in front. */
   private activeTerminal(): TerminalTab | undefined {
+    const k = this.keyboardEntry;
+    if (k?.kind === 'terminal' && this.pinnedIn(k) && this.entries.includes(k)) return k.tab;
     return this.active?.kind === 'terminal' ? this.active.tab : undefined;
   }
 
@@ -1196,15 +1406,15 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     // One tab needs no tab bar (the window title names it); it appears with the second tab,
     // or as soon as there is another window to drag the tab to.
     const windows = new Set(this.registry.map((t) => t.window)).add(this.windowName);
-    const sessions = this.entries.filter((e) => e.kind === 'terminal' && e !== this.split).length;
-    this.tabbar.hidden = sessions === 0 || (sessions < 2 && windows.size < 2 && !this.split);
-    this.tabrow.hidden = this.tabbar.hidden && this.paneTabs.hidden;
-    this.toolstrip.classList.toggle('has-tools', this.entries.some((e) => e.kind !== 'terminal' && e !== this.split));
+    const sessions = this.entries.filter((e) => e.kind === 'terminal' && !this.pinnedIn(e)).length;
+    this.tabbar.hidden = sessions === 0 || (sessions < 2 && windows.size < 2 && !pinned(this.layout).length);
+    this.tabrow.hidden = this.tabbar.hidden;
+    this.toolstrip.classList.toggle('has-tools', this.entries.some((e) => e.kind !== 'terminal' && !this.pinnedIn(e)));
     // One session has no tab: a tool page in front of it gets a bar that leads back.
     this.backEntry = backTarget({
       tabBarHidden: this.tabbar.hidden,
       sessionInFront: !this.active || this.active.kind === 'terminal',
-      sessions: this.entries.filter((e) => e.kind === 'terminal' && e !== this.split),
+      sessions: this.entries.filter((e) => e.kind === 'terminal' && !this.pinnedIn(e)),
       last: this.lastSession,
     });
     this.backbar.hidden = !this.backEntry;
@@ -1837,10 +2047,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       return;
     }
     if (msg.type === 'tool:opened') {
-      const adopted = this.openToolState(msg.state);
-      this.dropIn(adopted);
-      const r = adopted.button.getBoundingClientRect();
-      this.splash(msg.at ? this.clientFromScreen(msg.at) : { x: r.left + r.width / 2, y: r.top + r.height / 2 }, 'land');
+      this.landed(this.openToolState(msg.state), msg.at);
       return;
     }
     const entry = this.entries.find((e) => e.kind === 'terminal' && e.tab.id === msg.tab);
@@ -1852,10 +2059,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       this.sidebar.hidden = true;
       const adopted: Entry = { kind: 'terminal', tab, button: el('div') };
       this.addEntry(adopted, true);
-      this.dropIn(adopted);
-      // Rings where it landed: the drop point when the move carried one, else the tab itself.
-      const r = adopted.button.getBoundingClientRect();
-      this.splash(msg.at ? this.clientFromScreen(msg.at) : { x: r.left + r.width / 2, y: r.top + r.height / 2 }, 'land');
+      this.landed(adopted, msg.at);
     }
   }
 
@@ -2016,6 +2220,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     });
     const buttons = this.titleBar.build(
       [
+        { id: 'layout', icon: ICONS.layout, title: 'Arrange the panes: side by side, stacked, four', run: () => this.layoutPicker() },
         { id: 'update', icon: ICONS.update, label: 'Update', title: 'Check for updates', run: () => void this.checkForUpdates() },
         { id: 'help', icon: ICONS.help, title: `About ${APP_NAME}`, run: () => void this.about() },
         { id: 'settings', icon: ICONS.settings, title: 'Settings', run: () => this.openSettingsHere() },
@@ -2248,8 +2453,14 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
           { label: 'Duplicate Session', run: () => this.duplicate(), enabled: live },
           { label: 'Close Tab', run: () => this.active && void this.close(this.active), enabled: () => !!this.active },
           '-',
-          { label: 'Split Right', run: () => this.active && this.splitRight(this.active), enabled: () => this.canSplit(this.active) },
-          { label: 'Unsplit', run: () => this.unsplit(), enabled: () => !!this.split },
+          { label: 'Split Right', run: () => this.active && this.pinTab(this.active, 'right'), enabled: () => this.canSplit(this.active) },
+          { label: 'Split Left', run: () => this.active && this.pinTab(this.active, 'left'), enabled: () => this.canSplit(this.active) },
+          { label: 'Split Down', run: () => this.active && this.pinTab(this.active, 'down'), enabled: () => this.canSplit(this.active) },
+          { label: 'Split Up', run: () => this.active && this.pinTab(this.active, 'up'), enabled: () => this.canSplit(this.active) },
+          { label: 'Unsplit', run: () => this.setLayout(single()), enabled: () => pinned(this.layout).length > 0 },
+          '-',
+          { label: 'Arrange: One, and Two Stacked on the Right', run: () => this.arrange('main-and-stack'), enabled: () => this.entries.length > 1 },
+          { label: 'Arrange: Four', run: () => this.arrange('grid'), enabled: () => this.entries.length > 1 },
           '-',
           { label: 'New Window', run: () => void this.newWindow().catch((err: unknown) => this.notify(`Could not open a window: ${errorText(err)}`)) },
           { label: 'Move Tab to New Window', run: () => void this.moveActiveToNewWindow(), enabled: live },
@@ -2340,7 +2551,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
   }
 
   private cycle(step: number): void {
-    const list = this.entries.filter((e) => e !== this.split);
+    const list = this.entries.filter((e) => !this.pinnedIn(e));
     if (!this.active || list.length < 2) return;
     const i = list.indexOf(this.active);
     const next = list[(i + step + list.length) % list.length];

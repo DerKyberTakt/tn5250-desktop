@@ -318,7 +318,7 @@ input {
 }
 
 /* --- session tabs --- */
-/* The tab row: the session tabs on the left and, in a split, the pane's tab on the right, above its pane. */
+/* The tab row: the session tabs. A tab that stands in a pane of its own sits at the head of that pane. */
 #tabrow {
   display: flex;
   align-items: stretch;
@@ -327,8 +327,7 @@ input {
 }
 
 #tabrow[hidden],
-#tabbar[hidden],
-#pane-tabs[hidden] {
+#tabbar[hidden] {
   display: none;
 }
 
@@ -346,17 +345,15 @@ input {
   scrollbar-width: none;
 }
 
-#pane-tabs {
+.pane-head {
   display: flex;
   flex: none;
-  align-items: flex-end;
+  align-items: center;
   gap: 2px;
   box-sizing: border-box;
-  width: 50%;
   min-height: 30px;
-  padding: 3px 4px 0;
+  padding: 3px 4px;
   background: var(--chrome-bg);
-  border-left: 1px solid var(--chrome-border);
 }
 
 .tab {
@@ -750,8 +747,9 @@ input {
 
 #frames {
   position: relative;
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
+  min-height: 0;
   background: #000;
 }
 
@@ -768,29 +766,86 @@ input {
   display: block;
 }
 
-/* --- split view: a second pane right of the frames with one session tab of its own --- */
-#pane-split {
+/* --- panes: the tabbed area and up to three tabs in panes of their own, in two columns of two at most
+   (paneLayout.ts; the shell builds the elements). The columns and the cells are put in their places with
+   `order`, so a session's frame is not moved in the page (it would load again). --- */
+#work {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pane-col {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 240px;
+  min-height: 0;
+}
+
+#col-main {
+  order: 2;
+}
+
+/* The column beside the tabbed one has a width of its own (the divider sets it). */
+.pane-col.sized {
   flex: none;
+  max-width: 80%;
+}
+
+.pane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 120px;
+  background: var(--chrome-bg);
+}
+
+/* Of two cells in a column, one has a height of its own. */
+.pane.sized {
+  flex: none;
+  max-height: 80%;
+}
+
+.pane .pane-frames {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #000;
+}
+
+.col-split,
+.row-split {
+  flex: none;
+  background: var(--chrome-bg);
+  touch-action: none;
+}
+
+.col-split {
   width: 6px;
   cursor: col-resize;
-  background: var(--chrome-bg);
   border-left: 1px solid var(--chrome-border);
   border-right: 1px solid var(--chrome-border);
 }
 
-#pane-split[hidden],
-#pane2[hidden] {
-  display: none;
+.row-split {
+  height: 6px;
+  cursor: row-resize;
+  border-top: 1px solid var(--chrome-border);
+  border-bottom: 1px solid var(--chrome-border);
 }
 
-#pane-split,
 .ifs-vsplit,
 .sql-split {
   touch-action: none;
 }
 
-#pane-split:hover,
-#pane-split.dragging,
+.col-split:hover,
+.col-split.dragging,
+.row-split:hover,
+.row-split.dragging,
 .ifs-vsplit:hover,
 .ifs-vsplit.dragging,
 .sql-split:hover,
@@ -807,23 +862,6 @@ input {
 .dragging-handle,
 .dragging-handle * {
   user-select: none;
-}
-
-#pane2 {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  width: 50%;
-  min-width: 240px;
-  max-width: 80%;
-  min-height: 0;
-}
-
-#pane2 .pane-frames {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  background: #000;
 }
 
 /* A tab dragged over the window: the half it would land on, outlined, with a word on what happens there. */
@@ -865,13 +903,13 @@ input {
   }
 }
 
-/* A tool in the pane: its picture keeps the size it has in the strip. */
-#pane-tabs .tab.tooltab .tool-icon {
+/* A tool in a pane: its picture keeps the size it has in the strip. */
+.pane-head .tab.tooltab .tool-icon {
   display: inline-flex;
   align-items: center;
 }
 
-#pane-tabs .tab.tooltab .tool-icon svg {
+.pane-head .tab.tooltab .tool-icon svg {
   width: 15px;
   height: 15px;
 }

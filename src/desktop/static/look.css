@@ -91,7 +91,7 @@
 }
 
 #tabbar,
-#pane-tabs {
+.pane-head {
   align-items: center;
   gap: 2px;
   min-height: 30px;
@@ -102,8 +102,100 @@
   box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-shine);
 }
 
-#pane-tabs {
+.pane-head {
   position: relative;
+  margin: 4px 6px;
+}
+
+/* The pane the keyboard is in. */
+.pane.has-keyboard .pane-head {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--lit) 60%, transparent),
+    inset 0 1px 0 var(--glass-shine);
+}
+
+/* The arrangements under the layout key of the top row: small pictures of the panes, the tabbed area lit. */
+.layout-pop {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--chrome-bg) 92%, var(--chrome-fg));
+  box-shadow:
+    0 0 0 1px var(--glass-edge),
+    inset 0 1px 0 var(--glass-shine),
+    0 12px 28px -8px rgb(0 0 0 / 60%);
+  animation: layout-pop-in 0.18s var(--settle);
+}
+
+@keyframes layout-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+
+.layout-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 44px;
+  height: 32px;
+  padding: 4px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+  cursor: default;
+  transition: background-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.layout-choice:hover,
+.layout-choice:focus-visible {
+  background: var(--glass-strong);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--lit) 70%, transparent),
+    0 0 12px -3px color-mix(in srgb, var(--lit) 70%, transparent);
+  transform: translateY(-1px);
+}
+
+.layout-choice:active {
+  transform: scale(0.94);
+}
+
+.layout-choice i {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--chrome-fg) 34%, transparent);
+}
+
+.layout-choice i.m {
+  background: var(--lit);
+}
+
+.layout-choice i.tall {
+  grid-row: span 2;
+}
+
+.layout-one {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+
+.layout-two-columns {
+  grid-template-rows: 1fr;
+}
+
+.layout-two-rows {
+  grid-template-columns: 1fr;
+}
+
+.layout-stack-and-main i.m {
+  grid-column: 2;
+  grid-row: 1 / span 2;
 }
 
 .tab {
@@ -1385,6 +1477,7 @@ dialog.modal button.link:hover {
   }
 
   #tabbar.glider-travel::before,
+  .layout-pop,
   .menu.open .menu-items,
   .title-donate:hover .steam,
   .rocker-sparks i,
