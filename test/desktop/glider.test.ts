@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Glider, gliderBox, travel } from '../../src/desktop/glider';
-import { MOON_DOTS, SUN_DOTS, dotPicture, makeRocker } from '../../src/desktop/rocker';
+import { MOON_DOTS, SPARK_EVERY_MS, SPARK_FOR_MS, SUN_DOTS, dotPicture, makeRocker } from '../../src/desktop/rocker';
 
 /** A bar of 300 px with three items of 100 px; jsdom lays nothing out, so the sizes are given. */
 function bar(): { bar: HTMLElement; items: HTMLElement[] } {
@@ -131,6 +131,63 @@ describe('rocker', () => {
     expect(r.element.title).toBe('Dark. Press for light.');
     r.element.click();
     expect(asked).toHaveBeenLastCalledWith(false);
+  });
+
+  describe('idle pixels', () => {
+    const sides = { off: { dots: ['#'], label: 'off' }, on: { dots: ['#'], label: 'on' } };
+    const motion = (reduce: boolean): void => {
+      window.matchMedia = ((query: string) => ({ matches: reduce && query.includes('reduce'), media: query })) as unknown as typeof window.matchMedia;
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      delete (window as { matchMedia?: unknown }).matchMedia;
+    });
+
+    it('has a set of pixels over each half', () => {
+      const r = makeRocker(document, { name: 'Connection', ...sides, onToggle: () => undefined });
+      expect(r.element.querySelectorAll('.rocker-plate > .rocker-sparks')).toHaveLength(2);
+      expect(r.element.querySelectorAll('.rocker-sparks.off i')).toHaveLength(4);
+      expect(r.element.querySelectorAll('.rocker-half .rocker-sparks')).toHaveLength(0);
+    });
+
+    it('sends them off for a moment, again and again, with a rest in between', () => {
+      motion(false);
+      const r = makeRocker(document, { name: 'Connection', ...sides, onToggle: () => undefined, sparkAfter: 1000 });
+      document.body.append(r.element);
+      vi.advanceTimersByTime(900);
+      expect(r.element.classList.contains('sparking')).toBe(false);
+      vi.advanceTimersByTime(200);
+      expect(r.element.classList.contains('sparking')).toBe(true);
+      vi.advanceTimersByTime(SPARK_FOR_MS);
+      expect(r.element.classList.contains('sparking')).toBe(false);
+      vi.advanceTimersByTime(SPARK_EVERY_MS - SPARK_FOR_MS);
+      expect(r.element.classList.contains('sparking')).toBe(true);
+      r.element.remove();
+    });
+
+    it('stays still with reduced motion, without matchMedia, when disabled and when out of the page', () => {
+      motion(true);
+      const reduced = makeRocker(document, { name: 'A', ...sides, onToggle: () => undefined, sparkAfter: 10 });
+      document.body.append(reduced.element);
+      delete (window as { matchMedia?: unknown }).matchMedia;
+      const none = makeRocker(document, { name: 'B', ...sides, onToggle: () => undefined, sparkAfter: 10 });
+      document.body.append(none.element);
+      motion(false);
+      const disabled = makeRocker(document, { name: 'C', ...sides, onToggle: () => undefined, sparkAfter: 10 });
+      disabled.element.disabled = true;
+      document.body.append(disabled.element);
+      const loose = makeRocker(document, { name: 'D', ...sides, onToggle: () => undefined, sparkAfter: 10 });
+      vi.advanceTimersByTime(SPARK_EVERY_MS + 100);
+      for (const r of [reduced, none, disabled, loose]) expect(r.element.classList.contains('sparking')).toBe(false);
+      reduced.element.remove();
+      none.element.remove();
+      disabled.element.remove();
+    });
   });
 
   it('does not take the keyboard focus from the session on a press', () => {

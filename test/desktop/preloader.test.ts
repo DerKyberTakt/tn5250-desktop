@@ -7,36 +7,41 @@ import {
   counterText,
   cubicBezier,
   dotLevel,
+  approach,
   glyphRows,
-  progressAt,
   startPreloader,
 } from '../../src/desktop/preloader';
 
-describe('progressAt', () => {
-  it('starts at 0 and ends at 1', () => {
-    expect(progressAt(0, 2.2)).toBe(0);
-    expect(progressAt(2.2, 2.2)).toBeCloseTo(1, 6);
-    expect(progressAt(99, 2.2)).toBeCloseTo(1, 6);
-    expect(progressAt(-1, 2.2)).toBe(0);
+describe('approach', () => {
+  it('stays where it is without time or without anything further to reach', () => {
+    expect(approach(0.3, 0.8, 0)).toBe(0.3);
+    expect(approach(0.5, 0.5, 1)).toBe(0.5);
+    expect(approach(0.6, 0.4, 1)).toBe(0.6);
   });
 
-  it('never goes down', () => {
-    let last = -1;
-    for (let i = 0; i <= 200; i++) {
-      const p = progressAt((i / 200) * 2.2, 2.2);
-      expect(p).toBeGreaterThanOrEqual(last);
-      last = p;
+  it('closes in on the target, quicker at first, and never passes it', () => {
+    let shown = 0;
+    let lastStep = Infinity;
+    for (let i = 0; i < 12; i++) {
+      const next = approach(shown, 0.7, 0.05);
+      expect(next).toBeGreaterThan(shown - 1e-12);
+      expect(next).toBeLessThanOrEqual(0.7);
+      if (next < 0.7) expect(next - shown).toBeLessThan(lastStep);
+      lastStep = next - shown;
+      shown = next;
     }
+    expect(shown).toBeGreaterThan(0.69);
   });
 
-  it('is somewhere in the middle half way through', () => {
-    const mid = progressAt(1.1, 2.2);
-    expect(mid).toBeGreaterThan(0.2);
-    expect(mid).toBeLessThan(0.9);
+  it('lands on the target instead of hanging just short of it', () => {
+    let shown = 0;
+    for (let i = 0; i < 40 && shown < 1; i++) shown = approach(shown, 1, 0.05);
+    expect(shown).toBe(1);
   });
 
-  it('is done at once for a zero duration', () => {
-    expect(progressAt(0, 0)).toBe(1);
+  it('is there at once without a follow time, and keeps the target within 0 and 1', () => {
+    expect(approach(0.2, 0.9, 0.05, 0)).toBe(0.9);
+    expect(approach(0.2, 7, 5, 0)).toBe(1);
   });
 });
 
@@ -186,7 +191,7 @@ describe('startPreloader', () => {
   });
 
   it('adds one overlay with a canvas', () => {
-    const p = startPreloader({ duration: 1 });
+    const p = startPreloader();
     const el = document.getElementById('preloader');
     expect(el).not.toBeNull();
     expect(el?.querySelector('canvas')).not.toBeNull();
@@ -198,35 +203,37 @@ describe('startPreloader', () => {
   it('uses the given parent', () => {
     const host = document.createElement('div');
     document.body.append(host);
-    startPreloader({ parent: host, duration: 1 });
+    startPreloader({ parent: host });
     expect(host.querySelector('#preloader')).not.toBeNull();
-    run(6);
+    vi.advanceTimersByTime(LOOK.safety * 1000 + 100);
   });
 
-  it('waits at 100 until finish() is called, then exits and resolves', async () => {
-    const p = startPreloader({ duration: 1 });
+  it('waits while the start is under way, then exits and resolves', async () => {
+    const p = startPreloader();
     let resolved = false;
     void p.done.then(() => {
       resolved = true;
     });
-    run(3); // well past the count, never finished
+    p.progress(0.5);
+    run(3); // the start hangs at half: the picture stays
     await Promise.resolve();
     expect(document.getElementById('preloader')).not.toBeNull();
+    expect(document.getElementById('preloader')?.style.opacity).toBe('');
     expect(resolved).toBe(false);
 
     p.finish();
-    run(EXIT_TOTAL / 2);
+    run(0.2); // the count still runs up to 100
     expect(document.getElementById('preloader')).not.toBeNull();
-    run(EXIT_TOTAL);
+    run(0.6 + EXIT_TOTAL);
     await p.done;
     expect(resolved).toBe(true);
     expect(document.getElementById('preloader')).toBeNull();
   });
 
-  it('exits as soon as the count reaches 100 when finish() came early', async () => {
-    const p = startPreloader({ duration: 1 });
+  it('shows for a moment even when the app was ready at once', async () => {
+    const p = startPreloader();
     p.finish();
-    run(0.5);
+    run(LOOK.minShow - 0.1);
     expect(document.getElementById('preloader')).not.toBeNull();
     expect(document.getElementById('preloader')?.style.opacity).toBe('');
     run(0.6 + EXIT_TOTAL + 0.1);
@@ -235,9 +242,9 @@ describe('startPreloader', () => {
   });
 
   it('fades and zooms during the exit', () => {
-    const p = startPreloader({ duration: 1 });
+    const p = startPreloader();
     p.finish();
-    run(1.05 + LOOK.exitFadeDelay + LOOK.exitFade / 2);
+    run(0.7 + LOOK.exitFadeDelay + LOOK.exitFade / 2);
     const el = document.getElementById('preloader');
     expect(Number(el?.style.opacity)).toBeLessThan(1);
     expect(Number(el?.style.opacity)).toBeGreaterThan(0);
@@ -261,9 +268,9 @@ describe('startPreloader', () => {
     await p.done;
   });
 
-  it('stops by itself after the duration plus four seconds', async () => {
-    const p = startPreloader({ duration: 2 });
-    vi.advanceTimersByTime(5900);
+  it('stops by itself when finish() never comes', async () => {
+    const p = startPreloader();
+    vi.advanceTimersByTime(LOOK.safety * 1000 - 100);
     expect(document.getElementById('preloader')).not.toBeNull();
     vi.advanceTimersByTime(200);
     await p.done;
@@ -276,7 +283,7 @@ describe('startPreloader', () => {
   it('removes its resize listener when done', async () => {
     const add = vi.spyOn(window, 'addEventListener');
     const remove = vi.spyOn(window, 'removeEventListener');
-    const p = startPreloader({ duration: 1 });
+    const p = startPreloader();
     expect(add.mock.calls.some((c) => c[0] === 'resize')).toBe(true);
     p.finish();
     run(1 + EXIT_TOTAL + 0.2);
@@ -285,7 +292,7 @@ describe('startPreloader', () => {
   });
 
   it('survives a resize while running', () => {
-    const p = startPreloader({ duration: 1 });
+    const p = startPreloader();
     run(0.3);
     window.dispatchEvent(new Event('resize'));
     run(0.3);

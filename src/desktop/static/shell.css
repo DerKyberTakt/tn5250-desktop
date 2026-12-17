@@ -2568,28 +2568,7 @@ dialog.modal.macro-editor .buttons button.keycap {
   transform: rotate(135deg);
 }
 
-/* The filing cabinet: the top drawer slides out, the lower one after it; the papers show. */
-#toolbar .tool-ifs .drawer {
-  transition: transform 0.22s ease;
-}
-
-#toolbar .tool-ifs .papers {
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-#toolbar .tool-ifs:hover:not(:disabled) .papers {
-  opacity: 1;
-}
-
-#toolbar .tool-ifs:hover:not(:disabled) .d1 {
-  transform: translateY(1.7px);
-}
-
-#toolbar .tool-ifs:hover:not(:disabled) .d2 {
-  transform: translateY(1.3px);
-  transition-delay: 0.09s;
-}
+/* The filing cabinet: look.css (the drawer comes out, folders stand up, pages fly off). */
 
 /* Run SQL Scripts: the bolt flashes, the gear turns, the database glows. */
 #toolbar .tool-sql .gear {

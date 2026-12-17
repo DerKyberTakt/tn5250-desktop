@@ -1,8 +1,9 @@
-/* Toast notifications carried away by a gopher. Script: src/desktop/toast.ts */
+/* Toast notifications pushed out by a gopher. Script: src/desktop/toast.ts */
 
+/* The right margin leaves room for the gopher to look out beside the card. */
 #toasts {
   position: fixed;
-  right: 16px;
+  right: 48px;
   bottom: 40px;
   z-index: 9000;
   display: flex;
@@ -31,14 +32,23 @@
   transition: height 220ms ease, margin-top 220ms ease;
 }
 
-/* The rig holds card, gopher and arms so they travel as one. */
+/* The rig holds card and gopher so they travel as one. */
 .toast-rig {
-  --g-size: 46px;
-  --g-peek: 36px;
-  --arm-len: 300px;
+  --g-size: 56px;
+  --g-h: 70px;
+  --g-top: 0px;
+  --g-lift: -10px;
+  --gx-hide: 0px;
+  --gx-peek: 30px;
+  --gx-out: -80px;
+  --g-lean: 12px;
+  --peek-duck-ms: 320ms;
+  --walk-ms: 1000ms;
+  --turn-ms: 260ms;
+  --lean-ms: 260ms;
+  --push-ms: 700ms;
+  --push-dist: 1000px;
   position: relative;
-  transform-origin: right center;
-  transition: transform 350ms cubic-bezier(0.3, 0.7, 0.3, 1);
 }
 
 .toast-card {
@@ -57,23 +67,46 @@
   user-select: none;
 }
 
-/* The gopher sits behind the card, level with its right edge, and slides out to the right. */
+/*
+ * The gopher sits behind the card (z-index 0 against the card's 1). The outer box moves it left and
+ * right, the lift box raises it while it walks, the bob box bobs and squashes, the pose box leans it.
+ */
 .toast-gopher {
   position: absolute;
   z-index: 0;
-  right: 0;
-  top: 50%;
+  left: 0;
+  top: var(--g-top);
   width: var(--g-size);
-  height: var(--g-size);
-  margin-top: calc(var(--g-size) / -2);
+  height: var(--g-h);
   visibility: hidden;
-  transform: translateX(calc(var(--g-size) * -0.9));
-  transition: transform 350ms cubic-bezier(0.3, 0.8, 0.3, 1), visibility 0s linear 350ms;
+  transform: translateX(var(--gx-hide));
+  transition: transform var(--peek-duck-ms) cubic-bezier(0.5, 0, 0.6, 1), visibility 0s linear var(--peek-duck-ms);
   pointer-events: none;
+}
+
+.toast-gopher-lift,
+.toast-gopher-bob,
+.toast-gopher-pose {
+  width: 100%;
+  height: 100%;
+}
+
+.toast-gopher-lift {
+  transition: transform 140ms ease-out;
+}
+
+.toast-gopher-bob {
+  transform-origin: 50% 100%;
+}
+
+.toast-gopher-pose {
+  transform-origin: 50% 100%;
+  transition: transform var(--lean-ms) ease-out;
 }
 
 .toast-gopher svg {
   display: block;
+  overflow: visible;
 }
 
 .toast-lid {
@@ -82,93 +115,105 @@
   transform: scaleY(0);
 }
 
-/* Arms lie in front of the card, one on the top edge and one on the bottom edge. */
-.toast-arm {
-  position: absolute;
-  z-index: 2;
-  right: -10px;
-  width: var(--arm-len);
-  height: 8px;
-  visibility: hidden;
-  pointer-events: none;
+.toast-legs {
+  opacity: 0;
 }
 
-.toast-arm--top {
-  top: -4px;
+.toast-face,
+.toast-look {
+  transition: transform var(--turn-ms) ease-in-out;
 }
 
-.toast-arm--bottom {
-  bottom: -4px;
+.toast-hand {
+  transition: transform var(--lean-ms) ease-out;
 }
 
-.toast-arm-bar {
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-  border: 1px solid #3fb6c7;
-  border-radius: 5px;
-  background: #6ad7e5;
-  transform-origin: right center;
-  transform: scaleX(0);
-}
-
-.toast-arm-paw {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  box-sizing: border-box;
-  width: 16px;
-  height: 16px;
-  margin-top: -8px;
-  border: 1px solid #d4a56c;
-  border-radius: 50%;
-  background: #f6d2a2;
-  transform: translateX(calc(var(--arm-len) - 16px));
-}
-
-.toast-arm-paw::after {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: 3px;
-  width: 6px;
-  height: 8px;
-  border-left: 1px solid #d4a56c;
-  border-radius: 50%;
-}
-
-/* Step 1 and 2: peek and blink. */
-.toast--peek .toast-rig {
-  transform: translateX(calc(var(--g-peek) * -1));
-}
-
+/* Peek: look out from behind the right edge, glance back at the card, blink. */
 .toast--peek .toast-gopher {
   visibility: visible;
-  transform: translateX(var(--g-peek));
-  transition: transform 350ms cubic-bezier(0.3, 0.8, 0.3, 1), visibility 0s;
+  transform: translateX(var(--gx-peek));
+  transition: transform 320ms cubic-bezier(0.3, 0.8, 0.3, 1), visibility 0s;
+}
+
+.toast--peek .toast-look {
+  transform: translateX(-1.6px);
 }
 
 .toast--blink .toast-lid {
   animation: toast-blink 420ms ease-in-out;
 }
 
-/* Step 3: both arms reach across the card and the paws hook over the left edge. */
-.toast--reach .toast-arm {
+/* Walk: behind the card from the right edge to past the left edge, head and feet showing. */
+.toast--walk .toast-gopher {
   visibility: visible;
-}
-
-.toast--reach .toast-arm-bar {
-  animation: toast-reach-bar 350ms cubic-bezier(0.3, 0.7, 0.3, 1) forwards;
-}
-
-.toast--reach .toast-arm-paw {
-  animation: toast-reach-paw 350ms cubic-bezier(0.3, 0.7, 0.3, 1) forwards;
-}
-
-/* Step 4: the gopher pulls card and all out past the window edge. */
-.toast--pull .toast-rig {
   transition: none;
-  animation: toast-pull 450ms cubic-bezier(0.55, 0, 1, 0.45) forwards;
+  animation: toast-walk var(--walk-ms) cubic-bezier(0.35, 0, 0.65, 1) forwards;
+}
+
+.toast--walk .toast-gopher-lift {
+  transform: translateY(var(--g-lift));
+}
+
+.toast--walk .toast-legs {
+  opacity: 1;
+}
+
+.toast--walk .toast-face {
+  transform: translateX(-2.5px);
+}
+
+.toast--walk .toast-look {
+  transform: translateX(-1.8px);
+}
+
+.toast--walk:not(.toast--turn) .toast-gopher-bob,
+.toast--push .toast-gopher-bob {
+  animation: toast-bob 520ms linear infinite;
+}
+
+.toast--walk:not(.toast--turn) .toast-leg-l,
+.toast--push .toast-leg-l {
+  animation: toast-step 520ms linear infinite;
+}
+
+.toast--walk:not(.toast--turn) .toast-leg-r,
+.toast--push .toast-leg-r {
+  animation: toast-step 520ms linear infinite -260ms;
+}
+
+/* Turn: out on the left, it swings round to face right. */
+.toast--turn .toast-gopher-bob {
+  animation: toast-turn var(--turn-ms) ease-in-out;
+}
+
+.toast--turn .toast-face {
+  transform: translateX(2.5px);
+}
+
+.toast--turn .toast-look {
+  transform: translateX(1.8px);
+}
+
+/* Lean: in front of the card now, hands on its left edge, leaning in. */
+.toast--lean .toast-gopher {
+  z-index: 2;
+}
+
+.toast--lean .toast-gopher-pose {
+  transform: translateX(var(--g-lean)) rotate(7deg);
+}
+
+.toast--lean .toast-hand-l {
+  transform: translate(58px, -15px);
+}
+
+.toast--lean .toast-hand-r {
+  transform: translate(5px, -7px);
+}
+
+/* Push: the card goes out of the window to the right, the gopher walks with it. */
+.toast--push .toast-rig {
+  animation: toast-push var(--push-ms) cubic-bezier(0.45, 0, 0.85, 0.65) forwards;
 }
 
 /* Reduced motion: no gopher, no slide. The toast fades in and out. */
@@ -229,32 +274,69 @@
   }
 }
 
-@keyframes toast-reach-bar {
+@keyframes toast-walk {
   from {
-    transform: scaleX(0);
+    transform: translateX(var(--gx-hide));
   }
   to {
+    transform: translateX(var(--gx-out));
+  }
+}
+
+/* Two steps per cycle: the head dips and rises, with a little sway. */
+@keyframes toast-bob {
+  0% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  25% {
+    transform: translateY(-5px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(0) rotate(3deg);
+  }
+  75% {
+    transform: translateY(-5px) rotate(0deg);
+  }
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+}
+
+@keyframes toast-step {
+  0% {
+    transform: translateY(0);
+  }
+  25% {
+    transform: translateY(-6px);
+  }
+  50% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes toast-turn {
+  0% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.7);
+  }
+  100% {
     transform: scaleX(1);
   }
 }
 
-@keyframes toast-reach-paw {
-  from {
-    transform: translateX(calc(var(--arm-len) - 16px));
-  }
-  to {
+@keyframes toast-push {
+  0% {
     transform: translateX(0);
   }
-}
-
-@keyframes toast-pull {
-  0% {
-    transform: translateX(calc(var(--g-peek) * -1)) scale(1, 1);
-  }
-  15% {
-    transform: translateX(calc(var(--g-peek) * -1 - 6px)) scale(0.96, 1.03);
+  12% {
+    transform: translateX(5px);
   }
   100% {
-    transform: translateX(calc(100vw + 160px)) scale(0.88, 1.06);
+    transform: translateX(var(--push-dist));
   }
 }

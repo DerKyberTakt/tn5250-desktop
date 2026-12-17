@@ -166,6 +166,42 @@
   transform: scale(1.08);
 }
 
+/* A session's state: a small dot under its letter, out of the way of the name. The label's box reaches a
+   little below the text so the dot is not cut off with the overflow. */
+.tab .label {
+  margin-block: -6px;
+  padding-block: 6px;
+}
+
+.tab .letter {
+  position: relative;
+}
+
+.tab .letter::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -3.5px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--dot-idle);
+}
+
+.tab .letter.connected::after {
+  background: var(--dot-connected);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--dot-connected) 70%, transparent);
+}
+
+.tab .letter.connecting::after {
+  background: var(--dot-connecting);
+}
+
+.tab .letter.disconnected::after {
+  background: var(--dot-disconnected);
+}
+
 /* ---------------------------------------------------------------------------------------
    Tool row: groups in capsules; Attn / SysRq / Reset as one glass selector; tool tabs as pills.
    --------------------------------------------------------------------------------------- */
@@ -303,21 +339,137 @@
   box-shadow: none;
 }
 
-/* The filing cabinet turns toward the pointer's side so the drawers are seen coming out. */
+/* The filing cabinet: a front view at rest. Under the pointer it leans back a little, the top drawer comes
+   out toward you, the folders in it stand up, and pages fly off and fade. */
+.cab-tray,
+.cab-files,
+.cab-pages {
+  opacity: 0;
+}
+
 #toolbar .tool-ifs svg {
-  transition: transform 0.3s var(--settle);
+  overflow: visible;
+  transition: transform 0.35s var(--settle);
 }
 
-#toolbar .tool-ifs:hover:not(:disabled) svg {
-  transform: perspective(60px) rotateY(-34deg) rotateX(8deg) scale(1.12);
+#toolbar .tool-ifs .drawer,
+#toolbar .tool-ifs .cab-tray,
+#toolbar .tool-ifs .folder,
+#toolbar .tool-ifs .page {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
 }
 
-#toolbar .tool-ifs:hover:not(:disabled) .d1 {
-  transform: translate(1.6px, 1.2px);
+#toolbar .tool-ifs .drawer,
+#toolbar .tool-ifs .folder {
+  transition: transform 0.34s var(--spring), filter 0.2s ease;
 }
 
-#toolbar .tool-ifs:hover:not(:disabled) .d2 {
-  transform: translate(1.2px, 0.9px);
+#toolbar .tool-ifs .cab-tray {
+  transform-origin: 50% 0;
+  transform: scaleY(0.2);
+  transition: transform 0.28s var(--settle), opacity 0.12s ease;
+}
+
+#toolbar .tool-ifs .cab-files,
+#toolbar .tool-ifs .cab-pages {
+  transition: opacity 0.12s ease;
+}
+
+#toolbar .tool-ifs .folder {
+  transform: translateY(2.4px);
+}
+
+#toolbar .tool-ifs:hover:not(:disabled) svg,
+#toolbar .tool-ifs:focus-visible svg {
+  transform: perspective(70px) rotateX(15deg) scale(1.24);
+}
+
+#toolbar .tool-ifs:hover:not(:disabled) .d1,
+#toolbar .tool-ifs:focus-visible .d1 {
+  transform: translateY(2.7px) scale(1.12);
+  filter: drop-shadow(0 1.1px 0.7px rgb(0 0 0 / 60%));
+}
+
+#toolbar .tool-ifs:hover:not(:disabled) .cab-tray,
+#toolbar .tool-ifs:focus-visible .cab-tray {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+#toolbar .tool-ifs:hover:not(:disabled) .cab-files,
+#toolbar .tool-ifs:focus-visible .cab-files,
+#toolbar .tool-ifs:hover:not(:disabled) .cab-pages,
+#toolbar .tool-ifs:focus-visible .cab-pages {
+  opacity: 1;
+}
+
+#toolbar .tool-ifs:hover:not(:disabled) .folder.f1,
+#toolbar .tool-ifs:focus-visible .folder.f1 {
+  transform: translateY(-1.5px);
+  transition-delay: 0.1s;
+}
+
+#toolbar .tool-ifs:hover:not(:disabled) .folder.f2,
+#toolbar .tool-ifs:focus-visible .folder.f2 {
+  transform: translateY(-0.7px);
+  transition-delay: 0.17s;
+}
+
+#toolbar .tool-ifs .page {
+  opacity: 0;
+}
+
+#toolbar .tool-ifs:hover:not(:disabled) .page,
+#toolbar .tool-ifs:focus-visible .page {
+  animation: page-fly 1.9s ease-out infinite;
+  animation-delay: 0.26s;
+}
+
+#toolbar .tool-ifs .page.p1 {
+  --px: -5.5px;
+  --pr: -40deg;
+}
+
+#toolbar .tool-ifs:hover:not(:disabled) .page.p2,
+#toolbar .tool-ifs:focus-visible .page.p2 {
+  animation-delay: 0.62s;
+}
+
+#toolbar .tool-ifs .page.p2 {
+  --px: 5px;
+  --pr: 32deg;
+}
+
+#toolbar .tool-ifs:hover:not(:disabled) .page.p3,
+#toolbar .tool-ifs:focus-visible .page.p3 {
+  animation-delay: 0.98s;
+}
+
+#toolbar .tool-ifs .page.p3 {
+  --px: -0.5px;
+  --pr: 16deg;
+}
+
+@keyframes page-fly {
+  0% {
+    opacity: 0;
+    transform: translate(0, 2px) rotate(0deg) scale(0.6);
+  }
+
+  14% {
+    opacity: 1;
+  }
+
+  55% {
+    opacity: 0.95;
+  }
+
+  82%,
+  100% {
+    opacity: 0;
+    transform: translate(var(--px, 0), -11px) rotate(var(--pr, 0deg)) scale(1.05);
+  }
 }
 
 /* ---------------------------------------------------------------------------------------
@@ -325,50 +477,112 @@
    --------------------------------------------------------------------------------------- */
 .rocker {
   flex: none;
-  width: 48px;
-  height: 22px;
+  box-sizing: border-box;
+  width: 54px;
+  height: 24px;
   margin: 0 3px;
-  padding: 0;
+  padding: 2px 3px;
   border: 0;
-  background: transparent;
-  perspective: 150px;
+  border-radius: 9px;
+  /* The well the plate sits in. */
+  background: color-mix(in srgb, #000000 46%, var(--chrome-bg));
+  box-shadow:
+    inset 0 1.5px 3px rgb(0 0 0 / 70%),
+    inset 0 0 0 1px rgb(0 0 0 / 40%),
+    0 1px 0 var(--glass-shine);
   cursor: default;
+  --rk-face: color-mix(in srgb, var(--chrome-fg) 24%, var(--chrome-bg));
+  --rk-wall: color-mix(in srgb, #000000 45%, var(--rk-face));
 }
 
+:root[data-theme="light"] .rocker {
+  background: color-mix(in srgb, #000000 20%, var(--chrome-bg));
+  box-shadow:
+    inset 0 1.5px 3px rgb(0 0 0 / 32%),
+    inset 0 0 0 1px rgb(0 0 0 / 16%),
+    0 1px 0 #ffffff;
+  --rk-face: color-mix(in srgb, #ffffff 82%, var(--chrome-bg));
+  --rk-wall: color-mix(in srgb, #000000 30%, var(--rk-face));
+}
+
+/* The plate pivots on its middle. It is drawn as two shapes (no 3D transform: that blurs small pictures):
+   the pressed half is the far end, so it is shorter and narrower and lies in shade; the other end comes up
+   toward you, full height, shows its thickness at the edge and throws a shadow. */
 .rocker-plate {
+  position: relative;
   display: flex;
   width: 100%;
   height: 100%;
-  overflow: hidden;
-  border-radius: 7px;
-  background: linear-gradient(color-mix(in srgb, var(--chrome-fg) 16%, var(--chrome-bg)), color-mix(in srgb, var(--chrome-fg) 5%, var(--chrome-bg)));
-  box-shadow:
-    inset 0 1px 0 var(--glass-shine),
-    0 0 0 1px var(--glass-edge),
-    0 3px 5px -2px rgb(0 0 0 / 50%);
-  transform: rotateY(-18deg);
-  transition: transform 0.5s var(--spring);
+  filter: drop-shadow(2.5px 2px 1.5px rgb(0 0 0 / 60%));
+  transition: filter 0.45s ease, transform 0.15s ease;
 }
 
 .rocker[aria-checked="true"] .rocker-plate {
-  transform: rotateY(18deg);
+  filter: drop-shadow(-2.5px 2px 1.5px rgb(0 0 0 / 60%));
 }
 
 .rocker:active:not(:disabled) .rocker-plate {
-  transition-duration: 0.12s;
-  transform: rotateY(0deg) scale(0.95);
+  transform: scale(0.94);
 }
 
 .rocker-half {
+  position: relative;
   display: grid;
-  flex: 1;
+  flex: 1 1 0;
   place-items: center;
-  color: color-mix(in srgb, var(--chrome-fg) 34%, transparent);
-  transition: color 0.45s ease, background-color 0.45s ease, box-shadow 0.45s ease;
+  color: color-mix(in srgb, var(--chrome-fg) 46%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, #ffffff 18%, var(--rk-face)), var(--rk-face) 48%, color-mix(in srgb, #000000 18%, var(--rk-face)));
+  transition:
+    flex-grow 0.5s var(--spring),
+    clip-path 0.5s var(--spring),
+    color 0.4s ease;
 }
 
-.rocker-half + .rocker-half {
-  box-shadow: inset 1px 0 0 var(--glass-edge);
+/* The thickness of the raised end, at its outer edge. */
+.rocker-half::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(180deg, color-mix(in srgb, #ffffff 10%, var(--rk-wall)), var(--rk-wall));
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.rocker-half.off::after {
+  left: 0;
+}
+
+.rocker-half.on::after {
+  right: 0;
+}
+
+/* Off is pressed (not checked): the left end is far, the right end near. */
+.rocker-half.off {
+  flex-grow: 0.84;
+  clip-path: polygon(0 17%, 100% 9%, 100% 91%, 0 83%);
+}
+
+.rocker-half.on {
+  flex-grow: 1.16;
+  clip-path: polygon(0 9%, 100% 0, 100% 100%, 0 91%);
+}
+
+.rocker[aria-checked="false"] .rocker-half.on::after,
+.rocker[aria-checked="true"] .rocker-half.off::after {
+  opacity: 1;
+}
+
+/* On is pressed: the other way round. */
+.rocker[aria-checked="true"] .rocker-half.off {
+  flex-grow: 1.16;
+  clip-path: polygon(0 0, 100% 9%, 100% 91%, 0 100%);
+}
+
+.rocker[aria-checked="true"] .rocker-half.on {
+  flex-grow: 0.84;
+  clip-path: polygon(0 9%, 100% 17%, 100% 83%, 0 91%);
 }
 
 .rocker-half svg {
@@ -377,11 +591,13 @@
   fill: currentColor;
 }
 
+/* The pressed half: in the shade of the well, its legend lit. */
 .rocker[aria-checked="false"] .rocker-half.off,
 .rocker[aria-checked="true"] .rocker-half.on {
   color: var(--rk);
-  background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--rk) 36%, transparent), color-mix(in srgb, var(--rk) 8%, transparent) 78%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rk) 75%, transparent), inset 0 0 9px color-mix(in srgb, var(--rk) 45%, transparent);
+  background:
+    radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--rk) 38%, transparent), transparent 78%),
+    linear-gradient(180deg, color-mix(in srgb, #000000 46%, var(--rk-face)), color-mix(in srgb, #000000 24%, var(--rk-face)));
 }
 
 .rocker[aria-checked="false"] .rocker-half.off svg,
@@ -389,31 +605,127 @@
   filter: drop-shadow(0 0 2.5px var(--rk));
 }
 
-.rocker:hover:not(:disabled) .rocker-plate {
-  box-shadow:
-    inset 0 1px 0 var(--glass-shine),
-    0 0 0 1px var(--glass-edge),
-    0 3px 5px -2px rgb(0 0 0 / 50%),
-    0 0 12px -2px color-mix(in srgb, var(--lit) 60%, transparent);
+.rocker:hover:not(:disabled) .rocker-half {
+  filter: brightness(1.14);
 }
 
 .rocker:disabled {
   opacity: 0.4;
 }
 
-.rocker-theme .rocker-half.off {
+/* Now and then a few pixels come off the half that is NOT pressed, in its colour: the way the switch would
+   go. rocker.ts sets .sparking for a moment every few seconds; in between nothing moves. They are drawn
+   over the plate, not inside the halves, so they can leave it. */
+.rocker-sparks {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  pointer-events: none;
+}
+
+.rocker-sparks.off {
+  left: 0;
+}
+
+.rocker-sparks.on {
+  right: 0;
+}
+
+.rocker-sparks i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 2px;
+  margin: -1px;
+  background: var(--rk);
+  box-shadow: 0 0 3px var(--rk);
+  opacity: 0;
+}
+
+.rocker.sparking[aria-checked="true"] .rocker-sparks.off i,
+.rocker.sparking[aria-checked="false"] .rocker-sparks.on i {
+  animation-name: rocker-spark;
+  animation-duration: 1.5s;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+}
+
+/* Connect / disconnect: the pixels rise off the legend like embers. */
+.rocker-sparks i:nth-child(1) {
+  --sx: -5px;
+  --sy: -11px;
+}
+
+.rocker-sparks i:nth-child(2) {
+  --sx: 2px;
+  --sy: -14px;
+  animation-delay: 0.16s;
+}
+
+.rocker-sparks i:nth-child(3) {
+  --sx: 6px;
+  --sy: -10px;
+  animation-delay: 0.32s;
+}
+
+.rocker-sparks i:nth-child(4) {
+  --sx: -1px;
+  --sy: -16px;
+  animation-delay: 0.48s;
+}
+
+/* Sun and moon: theirs go outward, all round. */
+.rocker-theme .rocker-sparks i:nth-child(1) {
+  --sx: -10px;
+  --sy: -8px;
+}
+
+.rocker-theme .rocker-sparks i:nth-child(2) {
+  --sx: 10px;
+  --sy: -8px;
+}
+
+.rocker-theme .rocker-sparks i:nth-child(3) {
+  --sx: -10px;
+  --sy: 8px;
+}
+
+.rocker-theme .rocker-sparks i:nth-child(4) {
+  --sx: 10px;
+  --sy: 8px;
+}
+
+@keyframes rocker-spark {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+
+  18% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--sx, 0), var(--sy, -12px));
+  }
+}
+
+.rocker-theme .off {
   --rk: #ffad33;
 }
 
-.rocker-theme .rocker-half.on {
+.rocker-theme .on {
   --rk: #8b97ff;
 }
 
-.rocker-power .rocker-half.off {
+.rocker-power .off {
   --rk: #e5534b;
 }
 
-.rocker-power .rocker-half.on {
+.rocker-power .on {
   --rk: #35d07f;
 }
 
@@ -436,36 +748,60 @@
 }
 
 .title-tool.title-donate {
-  gap: 0;
+  position: relative;
+  width: 30px;
+  min-width: 30px;
+  padding: 0;
+  overflow: visible;
+}
+
+.title-tool.title-donate:hover {
+  background: transparent;
+}
+
+/* The pill is drawn over the row and opens to the left of the cup: the button keeps its 30 px, so the
+   title in the middle of the row stays where it is. */
+.title-donate .donate-pill {
+  position: absolute;
+  z-index: 3;
+  top: -1px;
+  right: -1px;
+  bottom: -1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
   max-width: 30px;
   overflow: hidden;
   border-radius: 13px;
   white-space: nowrap;
-  transition: max-width 0.35s var(--settle), background-color 0.2s ease, color 0.2s ease, padding 0.35s var(--settle);
+  transition: max-width 0.35s var(--settle), background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.title-tool.title-donate svg {
+.title-donate .cup {
+  display: grid;
   flex: none;
+  place-items: center;
+  width: 30px;
+  height: 100%;
 }
 
 .title-tool.title-donate .label {
   display: inline;
-  margin-left: 0;
+  padding-left: 12px;
   opacity: 0;
-  transition: opacity 0.2s ease, margin-left 0.35s var(--settle);
+  transition: opacity 0.2s ease;
 }
 
-.title-tool.title-donate:hover,
-.title-tool.title-donate:focus-visible {
-  max-width: 120px;
-  padding: 0 11px 0 7px;
+.title-tool.title-donate:hover .donate-pill,
+.title-tool.title-donate:focus-visible .donate-pill {
+  max-width: 130px;
   color: #2a1a05;
   background: #ffd43b;
+  box-shadow: 0 3px 10px -3px rgb(0 0 0 / 55%);
 }
 
 .title-tool.title-donate:hover .label,
 .title-tool.title-donate:focus-visible .label {
-  margin-left: 6px;
   opacity: 1;
 }
 
@@ -1034,19 +1370,25 @@ dialog.modal button.link:hover {
   .glass-radio::before,
   .rocker-plate,
   .rocker-half,
+  .rocker-half::after,
   dialog.modal,
   dialog.modal::backdrop,
-  .title-tool.title-donate,
+  .title-donate .donate-pill,
   .title-tool.title-donate .label,
   .theme-card,
   #toolbar .tool,
-  #toolbar .tool-ifs svg {
+  #toolbar .tool-ifs svg,
+  #toolbar .tool-ifs .drawer,
+  #toolbar .tool-ifs .folder,
+  #toolbar .tool-ifs .cab-tray {
     transition: none !important;
   }
 
   #tabbar.glider-travel::before,
   .menu.open .menu-items,
   .title-donate:hover .steam,
+  .rocker-sparks i,
+  #toolbar .tool-ifs .page,
   .ifs .ifs-crumbs button.crumb,
   #quick button:hover,
   #side-previous:hover,

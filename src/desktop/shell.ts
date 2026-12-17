@@ -37,8 +37,8 @@ import { GOPHER_CREDIT, showToast } from './toast';
 
 const APP_NAME = 'TN5250 Terminal';
 const PROJECT_URL = 'https://github.com/DerKyberTakt/tn5250-desktop';
-/** Where the coffee cup in the top row leads. Empty until the page exists: the cup then only says so. */
-const DONATE_URL = '';
+/** Where the coffee cup in the top row leads: the project's GitHub Sponsors page. */
+const DONATE_URL = 'https://github.com/sponsors/DerKyberTakt';
 const LOG_LIMIT = 1000;
 /** While the app stays open, look for a new release once a day. */
 const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -191,11 +191,13 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       this.log(`settings file not readable, starting with defaults: ${errorText(err)}`);
     }
     if (this.store.managedError) this.log(`company settings file ${this.store.managedError} (Help > Settings File Location)`);
+    loading?.progress(0.3);
     try {
       this.system = await goApp().SystemInfo();
     } catch (err) {
       this.log(`system info: ${errorText(err)}`);
     }
+    loading?.progress(0.45);
     this.applyTheme();
     try {
       // "System" follows the system while the app runs, not only at its start.
@@ -209,6 +211,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.buildToolbar();
     this.buildGliders();
     this.bindSidebar();
+    loading?.progress(0.7);
     this.statusText.addEventListener('click', () => this.toggleLog());
     dragHandle(this.paneSplit, () => this.paneResize());
     new ResizeObserver(() => this.syncPaneTabs()).observe(this.pane2);
@@ -232,8 +235,9 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     }
     document.addEventListener('keydown', (ev) => this.onShellKey(ev));
     this.refresh();
-    loading?.finish();
+    loading?.progress(0.85);
     await this.openFromCommandLine();
+    loading?.finish();
     void this.quietUpdateCheck();
     setInterval(() => void this.quietUpdateCheck(), UPDATE_CHECK_INTERVAL_MS);
   }
@@ -971,9 +975,6 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     const b = entry.button;
     b.replaceChildren();
     if (entry.kind === 'terminal') {
-      const dot = el('span', `dot ${entry.tab.status}`);
-      dot.title = entry.tab.statusDetail || entry.tab.status;
-      b.append(dot);
       // Tab Setup: a colour stripe and a short mark per connection, to tell production from test.
       const p = entry.tab.profile;
       const color = p?.tabColor && /^#[0-9a-fA-F]{6}$/.test(p.tabColor) ? p.tabColor : '';
@@ -987,8 +988,16 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       icon.innerHTML = ICONS[entry.kind === 'ifs' ? 'ifs' : entry.kind === 'sql' ? 'sql' : entry.kind === 'settings' ? 'settings' : 'viewer'];
       b.append(icon);
     }
-    const label = el('span', 'label', entry.tab.title);
-    b.title = entry.tab.title;
+    const label = el('span', 'label');
+    if (entry.kind === 'terminal') {
+      // The session's state is a small dot under its letter (the title's first character), out of the way of the name.
+      const first = Array.from(entry.tab.title)[0] ?? '';
+      label.append(el('span', `letter ${entry.tab.status}`, first), entry.tab.title.slice(first.length));
+      b.title = `${entry.tab.title} (${entry.tab.statusDetail || entry.tab.status})`;
+    } else {
+      label.textContent = entry.tab.title;
+      b.title = entry.tab.title;
+    }
     const close = el('button', 'close', '×');
     close.title = 'Close';
     close.addEventListener('mousedown', (ev) => ev.stopPropagation());
@@ -2026,12 +2035,15 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     donate.type = 'button';
     donate.title = 'Buy me a coffee: support the project';
     donate.setAttribute('aria-label', 'Donate');
-    donate.innerHTML = ICONS.coffee;
-    donate.append(el('span', 'label', 'Donate'));
+    // The cup keeps its place; "Donate" opens out to its left, drawn over the row, so nothing in the row moves.
+    const pill = el('span', 'donate-pill');
+    const cup = el('span', 'cup');
+    cup.innerHTML = ICONS.coffee;
+    pill.append(el('span', 'label', 'Donate'), cup);
+    donate.append(pill);
     donate.addEventListener('mousedown', (ev) => ev.preventDefault());
     donate.addEventListener('click', () => {
-      if (DONATE_URL) void goApp().OpenURL(DONATE_URL);
-      else this.notify('The donation page is not set up yet');
+      void goApp().OpenURL(DONATE_URL);
       this.active?.tab.focus();
     });
     byId<HTMLElement>('title-tools').prepend(donate, this.themeRocker.element);
@@ -2080,6 +2092,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
           className: 'rocker-power',
           off: { dots: OFF_DOTS, label: 'disconnected' },
           on: { dots: ON_DOTS, label: 'connected' },
+          sparkAfter: 4200,
           onToggle: (connect) => {
             if (connect) t()?.connect();
             else t()?.disconnect();

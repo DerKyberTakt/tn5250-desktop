@@ -1,7 +1,9 @@
 /**
  * Cold-start loading animation. A full-window overlay with a grid of dots: a ring-shaped wave
- * expands from the centre while a dot-matrix counter runs 000% to 100%. When the app is ready,
- * one faster sweep crosses the window and the overlay fades out with a slight zoom.
+ * expands from the centre while a dot-matrix counter runs 000% to 100%. The count is the real
+ * start of the app: the shell reports how far it has come (progress()), and the count runs up to
+ * that. When the app is ready, one faster sweep crosses the window and the overlay fades out with
+ * a slight zoom. A quick start still shows the picture for a moment (LOOK.minShow).
  *
  * The maths lives in small pure functions (exported for tests). The canvas drawing is the only
  * part that needs a browser.
@@ -9,13 +11,15 @@
 
 export interface PreloaderOptions {
   label?: string;
-  /** Seconds the count takes from 0 to 100. */
-  duration?: number;
+  /** Seconds the picture shows at least, however quick the start was. */
+  minShow?: number;
   parent?: HTMLElement;
 }
 
 export interface Preloader {
-  /** The app is ready: once the count has reached 100 the exit plays. */
+  /** How far the start has come, 0 to 1. The count runs up to it and never back. */
+  progress(fraction: number): void;
+  /** The app is ready: the count runs to 100 and the exit plays. */
   finish(): void;
   /** Resolves when the overlay is gone (or at once when it never showed). */
   readonly done: Promise<void>;
@@ -37,7 +41,6 @@ export const LOOK = {
   dotGain: 0.55,
   glow: 0.35,
   shimmer: 0.25,
-  linearMix: 0.4,
   crestWidth: 0.035,
   crestGain: 1,
   tailGain: 0.42,
@@ -51,12 +54,15 @@ export const LOOK = {
   counterSize: 14,
   labelSize: 11,
   gap: 14,
-  duration: 2.2,
-  exitSweep: 1.1,
-  exitFadeDelay: 0.26,
-  exitFade: 0.9,
+  minShow: 0.45,
+  /** How quickly the count closes in on what the start has reached (time constant). */
+  follow: 0.11,
+  exitSweep: 0.55,
+  exitFadeDelay: 0.12,
+  exitFade: 0.42,
   exitZoom: 1.03,
-  safetyExtra: 4,
+  /** The picture never stays longer than this, even if finish() is never called. */
+  safety: 12,
 } as const;
 
 export const DEFAULT_LABEL = 'TN5250 // INIT';
@@ -110,13 +116,17 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (x:
   };
 }
 
-const easeLoad = cubicBezier(1, 0.22, 0.1, 0.56);
-
-/** Eased progress 0..1 after `t` seconds of a `duration`-second load. */
-export function progressAt(t: number, duration: number = LOOK.duration): number {
-  if (!(duration > 0)) return 1;
-  const u = clamp01(t / duration);
-  return (1 - LOOK.linearMix) * easeLoad(u) + LOOK.linearMix * u;
+/**
+ * The count `dt` seconds later, on its way from `shown` to `target`: quick at first, slower as it
+ * closes in, never back and never past the target. The last bit is taken in one step, or the count
+ * would hang at 99.
+ */
+export function approach(shown: number, target: number, dt: number, follow: number = LOOK.follow): number {
+  const goal = clamp01(target);
+  if (!(dt > 0) || goal <= shown) return shown;
+  if (!(follow > 0)) return goal;
+  const next = shown + (goal - shown) * (1 - Math.exp(-dt / follow));
+  return goal - next < 0.004 ? goal : next;
 }
 
 /**
@@ -317,7 +327,7 @@ function drawText(ctx: CanvasRenderingContext2D, text: string, cx: number, y: nu
 }
 
 interface Frame {
-  /** Eased load progress 0..1. */
+  /** The count, 0..1. */
   p: number;
   /** Seconds since the exit began, or -1. */
   exitT: number;
@@ -450,14 +460,14 @@ function reducedMotion(): boolean {
 
 /** Start the preloader. Returns at once; the overlay removes itself when it is done. */
 export function startPreloader(options: PreloaderOptions = {}): Preloader {
-  const nothing: Preloader = { finish: () => undefined, done: Promise.resolve() };
+  const nothing: Preloader = { progress: () => undefined, finish: () => undefined, done: Promise.resolve() };
   if (reducedMotion()) return nothing;
 
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) return nothing;
 
-  const duration = options.duration ?? LOOK.duration;
+  const minShow = options.minShow ?? LOOK.minShow;
   const label = options.label ?? DEFAULT_LABEL;
   const parent = options.parent ?? document.body;
 
@@ -478,6 +488,10 @@ export function startPreloader(options: PreloaderOptions = {}): Preloader {
 
   let finished = false;
   let ended = false;
+  /** How far the start has come, and what the count shows. */
+  let target = 0;
+  let shown = 0;
+  let last = -1;
   let t0 = -1;
   let exitStart = -1;
   let raf = 0;
@@ -514,7 +528,11 @@ export function startPreloader(options: PreloaderOptions = {}): Preloader {
     if (ended) return;
     if (t0 < 0) t0 = ts;
     const t = (ts - t0) / 1000;
-    if (exitStart < 0 && t >= duration && finished) exitStart = t;
+    // A frame that came late (the start was busy) moves the count by a tenth of a second at most.
+    const dt = last < 0 ? 0 : Math.min(0.1, (ts - last) / 1000);
+    last = ts;
+    shown = approach(shown, finished ? 1 : target, dt);
+    if (exitStart < 0 && finished && shown >= 1 && t >= minShow) exitStart = t;
     const exitT = exitStart < 0 ? -1 : t - exitStart;
     if (exitT >= EXIT_TOTAL) {
       end();
@@ -522,7 +540,7 @@ export function startPreloader(options: PreloaderOptions = {}): Preloader {
     }
     size();
     if (layout) {
-      drawFrame(ctx, layout, rays, { p: progressAt(t, duration), exitT, time: t, label });
+      drawFrame(ctx, layout, rays, { p: shown, exitT, time: t, label });
     }
     if (exitT >= 0) {
       const k = clamp01((exitT - LOOK.exitFadeDelay) / LOOK.exitFade);
@@ -533,14 +551,17 @@ export function startPreloader(options: PreloaderOptions = {}): Preloader {
     raf = requestAnimationFrame(frame);
   };
 
-  // Never stay longer than the count plus a few seconds, even if finish() is never called.
-  const safety = setTimeout(end, (duration + LOOK.safetyExtra) * 1000);
+  // Never stay for long, even if finish() is never called.
+  const safety = setTimeout(end, LOOK.safety * 1000);
 
   window.addEventListener('resize', onResize);
   size();
   raf = requestAnimationFrame(frame);
 
   return {
+    progress: (fraction) => {
+      if (fraction > target) target = Math.min(1, fraction);
+    },
     finish: () => {
       finished = true;
     },

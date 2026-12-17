@@ -31,12 +31,18 @@ export const ICONS = {
   attn: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5" stroke="currentColor"/><text x="12" y="15.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Segoe UI, sans-serif" fill="#c4372c" stroke="none">ATTN</text>'),
   sysreq: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5" stroke="currentColor"/><text x="12" y="15.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Segoe UI, sans-serif" fill="#1f5fa8" stroke="none">SYS</text>'),
   reset: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5" stroke="currentColor"/><text x="12" y="15.2" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Segoe UI, sans-serif" fill="#2e9b48" stroke="none">RST</text>'),
-  /** A filing cabinet: its drawers slide open on hover (shell.css). */
+  /**
+   * A filing cabinet, seen from the front. On hover the top drawer comes out toward you: the inside of the
+   * drawer shows above its front (cab-tray), the folders in it stand up (cab-files) and pages fly off
+   * (cab-pages); look.css moves them. The three groups are hidden wherever nothing moves them.
+   */
   ifs: svg(
     '<rect x="5" y="2.5" width="14" height="19" rx="1.6" stroke="#8a6a16" fill="#e2b23c"/>' +
-      '<path class="papers" d="M8.5 5.6h7M8.5 13.6h7" stroke="#fffdf2" stroke-width="1.5"/>' +
-      '<g class="drawer d1"><rect x="6.8" y="4.6" width="10.4" height="7" rx="0.8" fill="#f7dc8c" stroke="#8a6a16" stroke-width="1.2"/><path d="M10.5 8.1h3" stroke="#7a5a10" stroke-width="1.6"/></g>' +
-      '<g class="drawer d2"><rect x="6.8" y="12.6" width="10.4" height="7" rx="0.8" fill="#f7dc8c" stroke="#8a6a16" stroke-width="1.2"/><path d="M10.5 16.1h3" stroke="#7a5a10" stroke-width="1.6"/></g>',
+      '<path class="cab-tray" d="M6.8 4.7h10.4l.9 2.9H5.9z" fill="#3d2c06" stroke="#8a6a16" stroke-width="0.8"/>' +
+      '<g class="cab-files"><path class="folder f1" d="M7.5 8.2V4.9h2.2l.6.8h2.1v2.5z" fill="#f3c969" stroke="#8a6a16" stroke-width="0.7"/><path class="folder f2" d="M11.7 8.2V5.3h2l.6.8h2.3v2.1z" fill="#ffe29a" stroke="#8a6a16" stroke-width="0.7"/></g>' +
+      '<g class="cab-pages"><path class="page p1" d="M8.1 3.6h2.5l.9.9v3.3H8.1z" fill="#fffdf2" stroke="#8a6a16" stroke-width="0.6"/><path class="page p2" d="M12.6 3.9h2.5l.9.9v3.3h-3.4z" fill="#fffdf2" stroke="#8a6a16" stroke-width="0.6"/><path class="page p3" d="M10.3 3.3h2.5l.9.9v3.3h-3.4z" fill="#fffdf2" stroke="#8a6a16" stroke-width="0.6"/></g>' +
+      '<g class="drawer d2"><rect x="6.8" y="12.6" width="10.4" height="7" rx="0.8" fill="#f7dc8c" stroke="#8a6a16" stroke-width="1.2"/><path d="M10.5 16.1h3" stroke="#7a5a10" stroke-width="1.6"/></g>' +
+      '<g class="drawer d1"><rect x="6.8" y="4.6" width="10.4" height="7" rx="0.8" fill="#f7dc8c" stroke="#8a6a16" stroke-width="1.2"/><path d="M10.5 8.1h3" stroke="#7a5a10" stroke-width="1.6"/></g>',
   ),
   /** SQL, CL and QSH in one tool: a rack, a database beside it, a gear and a bolt. On hover the bolt flashes, the gear turns and the database glows. */
   sql: svg(
