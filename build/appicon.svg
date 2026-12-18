@@ -1,14 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#46e6f2"/><stop offset="1" stop-color="#2f6bff"/></linearGradient><clipPath id="front"><rect x="0" y="150" width="256" height="106"/></clipPath></defs>
-  <rect x="16" y="16" width="224" height="224" rx="52" fill="#ffffff"/>
-  <ellipse cx="128" cy="148" rx="102" ry="34" transform="rotate(-18 128 148)" fill="none" stroke="url(#g)" stroke-width="12"/>
-  <rect x="108" y="112" width="40" height="102" rx="14" fill="#1e2430"/>
-  <g clip-path="url(#front)">
-    <ellipse cx="128" cy="148" rx="102" ry="34" transform="rotate(-18 128 148)" fill="none" stroke="#ffffff" stroke-width="22"/>
-    <ellipse cx="128" cy="148" rx="102" ry="34" transform="rotate(-18 128 148)" fill="none" stroke="url(#g)" stroke-width="12"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!--
+  iOn app icon: Console a, electrons at the three upper orbit tips, DKT monogram with the alternative K.
+  Take 1 Console: frame #0F1B2B, orbits/electrons #33C1E3, circle+terminal #E8F1F5, screen #07101A, monogram #45E08B
+  512 grid. Line 10 (orbits, nucleus circle, terminal), over/under gap 7, glyph stroke 3.8 (monogram, runes).
+  Orbits: semi-axes 193 x 92.6, at 90 (upright), 30 and 150 deg; woven so each orbit alternates over/under.
+-->
+  <title>iOn for IBM i, emblem, frame a</title>
+  <g id="frame">
+    <path d="M506 256C506 136 508.99 73.72 473.64 38.36C438.28 3.01 376 6 256 6C136 6 73.72 3.01 38.36 38.36C3.01 73.72 6 136 6 256C6 376 3.01 438.28 38.36 473.64C73.72 508.99 136 506 256 506C376 506 438.28 508.99 473.64 473.64C508.99 438.28 506 376 506 256Z" fill="#0F1B2B"/>
   </g>
-  <rect x="88" y="42" width="80" height="58" rx="13" fill="#1e2430"/>
-  <polyline points="103,61 115,71 103,81" fill="none" stroke="#3dff8f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="121" y="77" width="22" height="7" rx="2" fill="#3dff8f"/>
-  <circle cx="208" cy="102" r="11" fill="url(#g)" stroke="#ffffff" stroke-width="5"/>
+  <g id="ion">
+    <g id="orbits" fill="none" stroke="#33C1E3" stroke-width="10" stroke-linecap="round">
+      <path id="orbit-30" d="M406.07 142.39A193 92.64 -30 0 0 344.77 130.81M310.13 135.73A193 92.64 -30 0 0 186.18 190.45M147.88 220.01A193 92.64 -30 0 0 167.23 381.19M201.87 376.27A193 92.64 -30 0 0 325.82 321.55M364.12 291.99A193 92.64 -30 0 0 429.24 179.54"/>
+      <path id="orbit-90" d="M235.99 67.56A193 92.64 -90 0 0 191.97 116.53M178.91 148.99A193 92.64 -90 0 0 164.32 283.69M170.77 331.64A193 92.64 -90 0 0 320.03 395.47M333.09 363.01A193 92.64 -90 0 0 347.68 228.31M341.23 180.36A193 92.64 -90 0 0 276.01 67.56"/>
+      <path id="orbit-150" d="M82.76 179.54A193 92.64 -150 0 0 103.2 241.72M124.78 269.26A193 92.64 -150 0 0 234.14 349.25M278.9 367.63A193 92.64 -150 0 0 408.8 270.28M387.22 242.74A193 92.64 -150 0 0 277.86 162.75M233.1 144.37A193 92.64 -150 0 0 105.93 142.39"/>
+    </g>
+    <circle id="nucleus" cx="256" cy="256" r="75" fill="none" stroke="#E8F1F5" stroke-width="10"/>
+    <g id="terminal">
+      <path d="M221 217H291A8 8 0 0 1 299 225V265A8 8 0 0 1 291 273H221A8 8 0 0 1 213 265V225A8 8 0 0 1 221 217Z" fill="#07101A" stroke="#E8F1F5" stroke-width="10"/>
+      <path d="M256 278V291M234 291H278" fill="none" stroke="#E8F1F5" stroke-width="10" stroke-linecap="round"/>
+      <path id="monogram" transform="translate(229.15 228.76) scale(0.28)" d="M183.79 8L72.72 8L72.72 108L86.29 108L86.29 21.57L149.51 21.57L149.51 74L163.08 74L163.08 21.57L183.79 21.57ZM24.36 108L58 58L24.36 8L8 8L8 108ZM21.57 28.17L41.64 58L21.57 87.83ZM109.42 108L125.29 108L102.16 69.87L125.29 31.75L109.42 31.75L86.29 69.87Z" fill="#45E08B"/>
+    </g>
+    <g id="runes">
+      <path id="rune-D" d="M78.86 140.5H98.86A9 9 0 0 1 107.86 149.5V169.5A9 9 0 0 1 98.86 178.5H78.86A9 9 0 0 1 69.86 169.5V149.5A9 9 0 0 1 78.86 140.5ZM80.19 170.9L83.99 170.9L88.86 163.09L93.72 170.9L97.52 170.9L97.52 148.1L93.72 148.1L88.86 155.91L83.99 148.1L80.19 148.1ZM83.99 155.29L86.62 159.5L83.99 163.71ZM91.1 159.5L93.72 155.29L93.72 163.71Z" fill="#33C1E3" fill-rule="evenodd"/>
+      <path id="rune-K" d="M246 44H266A9 9 0 0 1 275 53V73A9 9 0 0 1 266 82H246A9 9 0 0 1 237 73V53A9 9 0 0 1 246 44ZM252.58 62.54L259.42 55.93L259.42 61.22L258.05 62.54L259.42 63.87L259.42 69.16Z" fill="#33C1E3" fill-rule="evenodd"/>
+      <path id="rune-T" d="M413.14 140.5H433.14A9 9 0 0 1 442.14 149.5V169.5A9 9 0 0 1 433.14 178.5H413.14A9 9 0 0 1 404.14 169.5V149.5A9 9 0 0 1 413.14 140.5ZM414.63 151.92L416.53 155.21L421.24 152.49L421.24 170.9L425.04 170.9L425.04 152.49L429.75 155.21L431.66 151.92L425.04 148.1L421.24 148.1Z" fill="#33C1E3" fill-rule="evenodd"/>
+    </g>
+  </g>
 </svg>

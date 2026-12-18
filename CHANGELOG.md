@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.4.0 - unreleased
-- A new icon: the letter i, its dot a terminal screen, an orbit round the stem (simpler artwork at taskbar sizes).
+- A new icon: an ion, its nucleus a terminal with the DKT monogram, three orbits, and the runes dagaz, kaunan and tiwaz (D, K, T) as electrons; a simpler drawing at 48 px and down.
 - The app is called iOn (iOn for IBM i). What a copy already has stays: the program file (tn5250-terminal), the settings, the install folder, the update path and the download names. The installer replaces the old Start menu and desktop shortcuts with iOn ones; on macOS a new download is iOn.app, an updated copy keeps its folder name.
 - Settings: the Host Code Page and Keyboard Type lists open on a click, on typing or on an arrow key, no longer whenever the keyboard arrives in the box (Tab, or the window coming back to the front): the open list lay over the rows under it, and a press meant for one of those could choose a code page (the entry under 037 is 273, with which a 037 host shows German letters). The notice after a save names a change of the host code page.
 - Source colouring (SEU, PDM): on a C/END-EXEC line and on directive lines (/COPY, /FREE ...) the columns past 80, where SEU shows the date, kept the colour of the screen while every other line had them in the comment colour. They are coloured alike now.
