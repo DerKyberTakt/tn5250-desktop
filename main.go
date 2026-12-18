@@ -1,4 +1,4 @@
-// TN5250 Terminal: a native desktop shell around the TypeScript TN5250 engine and canvas UI.
+// iOn (formerly TN5250 Terminal): a native desktop shell around the TypeScript TN5250 engine and canvas UI.
 package main
 
 import (
@@ -29,9 +29,9 @@ func main() {
 	}
 	app := NewApp()
 	wails := application.New(application.Options{
-		Name:        "TN5250 Terminal",
+		Name:        "iOn",
 		Logger:      errorLogger(os.Stderr),
-		Description: "5250 Terminal Emulator for IBM i",
+		Description: "iOn for IBM i",
 		Icon:        icon,
 		Services:    []application.Service{application.NewService(app)},
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
@@ -43,7 +43,9 @@ func main() {
 		// The hidden broker window runs the sessions: it must not quit the app on its own, and
 		// its timers must not be throttled as a background page.
 		Mac:   application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
-		Linux: application.LinuxOptions{ProgramName: "tn5250-terminal", DisableQuitOnLastWindowClosed: true},
+		// ApplicationID: the id Wails derived from the name before the app was called iOn, kept so the
+		// desktop entry, the single instance and the stored web data stay the same.
+		Linux: application.LinuxOptions{ProgramName: "tn5250-terminal", ApplicationID: "org.wails.tn5250_terminal", DisableQuitOnLastWindowClosed: true},
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: true,
 			AdditionalBrowserArgs:         []string{"--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"},
@@ -51,7 +53,7 @@ func main() {
 	})
 	app.attach(wails)
 	app.newBrokerWindow()
-	app.newWindow(mainWindow, "TN5250 Terminal", 1180, 800)
+	app.newWindow(mainWindow, "iOn", 1180, 800)
 	if err := wails.Run(); err != nil {
 		failStartup(err)
 	}

@@ -7,9 +7,9 @@ version: '3'
 
 info:
   companyName: "DerKyberTakt"
-  productName: "TN5250 Terminal"
+  productName: "iOn"
   productIdentifier: "io.github.derkybertakt.tn5250-desktop"
-  description: "5250 Terminal Emulator for IBM i"
+  description: "iOn for IBM i"
   copyright: "Copyright (c) 2026 Kyle Ward. MIT License."
   comments: "5250 Terminal Emulator for IBM i"
   version: "0.4.0"

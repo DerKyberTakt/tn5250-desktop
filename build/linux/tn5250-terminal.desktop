@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=TN5250 Terminal
-GenericName=5250 Terminal Emulator
+Name=iOn
+GenericName=5250 terminal for IBM i
 Comment=Connect to IBM i (AS/400) systems with the keyboard and look of IBM i Access Client Solutions
 Exec=tn5250-terminal
 Icon=tn5250-terminal

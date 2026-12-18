@@ -39,7 +39,7 @@ import { themeDialog } from './themePicker';
 import { applyTheme as showTheme, resolveTheme, type AppMode, type Theme } from './themes';
 import { GOPHER_CREDIT, showToast } from './toast';
 
-const APP_NAME = 'TN5250 Terminal';
+const APP_NAME = 'iOn';
 const PROJECT_URL = 'https://github.com/DerKyberTakt/tn5250-desktop';
 /** Where the coffee cup in the top row leads: the project's GitHub Sponsors page. */
 const DONATE_URL = 'https://github.com/sponsors/DerKyberTakt';
@@ -2969,7 +2969,7 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
       .catch(() => '');
     await messageDialog(`About ${APP_NAME}`, [
       ...(version ? [`Version ${version}`] : []),
-      'A 5250 terminal emulator for IBM i. Free and open source (MIT).',
+      'iOn for IBM i: 5250 sessions, SQL and the IFS in one app (formerly TN5250 Terminal). Free and open source (MIT).',
       PROJECT_URL,
       'No telemetry. Connections go only to the hosts you enter, and to github.com to check for updates (Help > Check for Updates at Startup turns that off).',
       GOPHER_CREDIT,

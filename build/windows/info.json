@@ -8,9 +8,9 @@
 			"FileVersion": "0.4.0",
 			"ProductVersion": "0.4.0",
 			"CompanyName": "DerKyberTakt",
-			"FileDescription": "5250 Terminal Emulator for IBM i",
+			"FileDescription": "iOn for IBM i",
 			"LegalCopyright": "Copyright (c) 2026 Kyle Ward. MIT License.",
-			"ProductName": "TN5250 Terminal",
+			"ProductName": "iOn",
 			"Comments": "5250 Terminal Emulator for IBM i"
 		}
 	}

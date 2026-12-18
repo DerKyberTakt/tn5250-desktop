@@ -156,7 +156,7 @@ describe('the title bar in the page', () => {
   it('shows the title of the window', () => {
     const { bar } = make({ frame: 'app', os: 'windows' });
     bar.build([]);
-    bar.setTitle('A - PUB400 - TN5250 Terminal');
-    expect(document.getElementById('title-text')?.textContent).toBe('A - PUB400 - TN5250 Terminal');
+    bar.setTitle('A - PUB400 - iOn');
+    expect(document.getElementById('title-text')?.textContent).toBe('A - PUB400 - iOn');
   });
 });

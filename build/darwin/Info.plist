@@ -11,7 +11,9 @@
 		<key>CFBundleIdentifier</key>
 		<string>io.github.derkybertakt.tn5250-desktop</string>
 		<key>CFBundleName</key>
-		<string>TN5250 Terminal</string>
+		<string>iOn</string>
+		<key>CFBundleDisplayName</key>
+		<string>iOn</string>
 		<key>CFBundlePackageType</key>
 		<string>APPL</string>
 		<key>CFBundleShortVersionString</key>

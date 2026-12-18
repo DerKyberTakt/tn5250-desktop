@@ -11,7 +11,7 @@
     !define INFO_COMPANYNAME "DerKyberTakt"
 !endif
 !ifndef INFO_PRODUCTNAME
-    !define INFO_PRODUCTNAME "TN5250 Terminal"
+    !define INFO_PRODUCTNAME "iOn"
 !endif
 !ifndef INFO_PRODUCTVERSION
     !define INFO_PRODUCTVERSION "0.4.0"

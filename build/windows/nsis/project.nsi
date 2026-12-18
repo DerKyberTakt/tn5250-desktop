@@ -10,6 +10,10 @@ Unicode true
 
 !define PRODUCT_EXECUTABLE "tn5250-terminal.exe"
 !define UNINST_KEY_NAME    "tn5250-terminal"
+# The app is called iOn since 0.4.0. The install folder keeps the name it had, so an update lands
+# on the copy that is there (and on the path IT scripts know); only the shortcuts carry the new name.
+!define INSTALL_FOLDER     "TN5250 Terminal"
+!define OLD_SHORTCUT       "TN5250 Terminal"
 
 !include "wails_tools.nsh"
 
@@ -53,7 +57,7 @@ ManifestDPIAware true
 Name "${INFO_PRODUCTNAME}"
 OutFile "..\..\bin\tn5250-terminal-setup-x64.exe"
 !if "${WAILS_INSTALL_SCOPE}" == "user"
-  InstallDir "$LOCALAPPDATA\Programs\${INFO_PRODUCTNAME}"
+  InstallDir "$LOCALAPPDATA\Programs\${INSTALL_FOLDER}"
 !else
   !error "Build with -installscope user: this installer is per-user only."
 !endif
@@ -98,6 +102,12 @@ Section
     ${EndIf}
   SetOverwrite on
 
+  # The shortcuts of a version before the new name go; the new ones take their place.
+  Delete "$SMPROGRAMS\${OLD_SHORTCUT}.lnk"
+  ${If} ${FileExists} "$DESKTOP\${OLD_SHORTCUT}.lnk"
+    Delete "$DESKTOP\${OLD_SHORTCUT}.lnk"
+    CreateShortcut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+  ${EndIf}
   CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
   ${IfNot} ${Silent}
     CreateShortcut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
@@ -121,6 +131,8 @@ Section "uninstall"
 
   Delete "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk"
   Delete "$DESKTOP\${INFO_PRODUCTNAME}.lnk"
+  Delete "$SMPROGRAMS\${OLD_SHORTCUT}.lnk"
+  Delete "$DESKTOP\${OLD_SHORTCUT}.lnk"
 
   !insertmacro wails.deleteUninstaller
 SectionEnd

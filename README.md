@@ -1,9 +1,9 @@
-# TN5250 Terminal (desktop)
+# iOn for IBM i (desktop)
 
 [![Release](https://img.shields.io/github/v/release/DerKyberTakt/tn5250-desktop?label=release)](https://github.com/DerKyberTakt/tn5250-desktop/releases/latest) [![Downloads](https://img.shields.io/github/downloads/DerKyberTakt/tn5250-desktop/total)](https://github.com/DerKyberTakt/tn5250-desktop/releases) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-0078d4)](https://github.com/DerKyberTakt/tn5250-desktop/releases/latest) [![CI](https://github.com/DerKyberTakt/tn5250-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/DerKyberTakt/tn5250-desktop/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![Sponsor](https://img.shields.io/github/sponsors/DerKyberTakt?label=sponsor&logo=githubsponsors)](https://github.com/sponsors/DerKyberTakt)
 
-A free, open-source 5250 terminal emulator for IBM i, as a native desktop app for
-Windows, Linux and macOS. No Java, no .NET, no browser runtime to install. On Linux the
+iOn (formerly TN5250 Terminal) is a free, open-source 5250 terminal emulator for IBM i, with
+Run SQL Scripts and an IFS browser, as a native desktop app for Windows, Linux and macOS. No Java, no .NET, no browser runtime to install. On Linux the
 app uses the system's GTK 4 and WebKitGTK 6.0 libraries ([Linux requirements](#linux-requirements)).
 
 It shares its TN5250 engine and terminal UI with the
@@ -143,7 +143,7 @@ targets webkit2gtk-4.1 and GTK 3 instead; the release does not ship that build.
 
 **macOS 11+ (Intel and Apple silicon, one universal build)**
 
-- `tn5250-terminal-macos-universal.dmg`: open and drag TN5250 Terminal to Applications.
+- `tn5250-terminal-macos-universal.dmg`: open and drag iOn to Applications.
 - `tn5250-terminal-macos-universal.zip`: the same app, zipped.
 
 The app is signed with a Developer ID and notarized by Apple, so it opens with a double-click.
