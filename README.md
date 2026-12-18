@@ -160,7 +160,7 @@ are kept in `~/Library/Application Support/tn5250-terminal`; passwords in the Ke
 - **Windows**: right-click the file > **Properties** > **Digital Signatures**; the list shows
   the signer and a timestamp. In PowerShell: `Get-AuthenticodeSignature <file>` must say
   `Valid`.
-- **macOS**: `spctl --assess --type execute --verbose "/Applications/TN5250 Terminal.app"`
+- **macOS**: `spctl --assess --type execute --verbose "/Applications/iOn.app"`
   must say `accepted` and `source=Notarized Developer ID`.
 - **Any platform**: compare the file with `SHA256SUMS` of the same release.
 
@@ -184,7 +184,7 @@ tn5250-terminal [--tls] [--new] [--demo] [--session=NAME | NAME | host[:port]]
 - `--demo` opens the built-in demo screen.
 - When the app is already running, the line goes to its window: nothing starts twice.
 
-Windows: `"%LOCALAPPDATA%\Programs\TN5250 Terminal\tn5250-terminal.exe" --session=NAME` (the folder the installer chose). macOS: `open -a "TN5250 Terminal" --args --session=NAME`. Linux: `tn5250-terminal --session=NAME`.
+Windows: `"%LOCALAPPDATA%\Programs\TN5250 Terminal\tn5250-terminal.exe" --session=NAME` (the folder the installer chose). macOS: `open -a "iOn" --args --session=NAME` (a copy that updated itself from 0.3.x is still `"TN5250 Terminal"`). Linux: `tn5250-terminal --session=NAME`.
 
 ## Troubleshooting
 
