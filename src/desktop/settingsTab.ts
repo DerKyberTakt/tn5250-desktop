@@ -1,6 +1,6 @@
 import { changedSettings, defaultsFromSession } from './defaultsFrom';
 import { importKmp } from '../shared/kmpImport';
-import { COLOR_KEYS, copySessionAt, describeChange, reloadPlan, resolveSettings, type TerminalSettings } from '../shared/settings';
+import { COLOR_KEYS, copySessionAt, describeChange, reloadPlan, resolveSettings, saveNotice, type TerminalSettings } from '../shared/settings';
 import type { HostToSettings, SettingsToHost } from '../shared/settingsProtocol';
 import { errorText, goApp } from './bridge';
 import { confirmDialog, formDialog, listDialog, promptDialog } from './dialogs';
@@ -140,9 +140,9 @@ export class SettingsTab {
           const changes = msg.connectionChanges ?? [];
           const sessions = store.readSessions();
           const plan = changes.length ? reloadPlan(msg.target, msg.values, sessions, this.host.openTerminals(), changes) : [];
+          const before = msg.target < 0 ? store.readDefaults() : resolveSettings(store.readDefaults(), sessions[msg.target] ?? { host: '' });
           let reload = false;
           if (plan.length) {
-            const before = msg.target < 0 ? store.readDefaults() : resolveSettings(store.readDefaults(), sessions[msg.target] ?? { host: '' });
             const pick = await listDialog(
               plan.length === 1 ? 'Reload the open tab?' : `Reload the ${plan.length} open tabs?`,
               'Save & Reload reconnects the tabs below now. Apply & Continue saves and leaves them running until they reconnect.',
@@ -161,7 +161,7 @@ export class SettingsTab {
           this.select = msg.target;
           this.push();
           if (reload) for (const { tab, profile } of plan) tab.reload(profile);
-          this.host.notify(reload ? 'Settings saved, tabs reloaded' : plan.length ? 'Settings applied' : 'Settings saved');
+          this.host.notify(saveNotice(reload ? 'Settings saved, tabs reloaded' : plan.length ? 'Settings applied' : 'Settings saved', changes, before, msg.values));
           if (msg.target >= 0) await this.offerDefaults(msg.target);
           break;
         }

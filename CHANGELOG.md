@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.4.0 - unreleased
+- Settings: the Host Code Page and Keyboard Type lists open on a click, on typing or on an arrow key, no longer whenever the keyboard arrives in the box (Tab, or the window coming back to the front): the open list lay over the rows under it, and a press meant for one of those could choose a code page (the entry under 037 is 273, with which a 037 host shows German letters). The notice after a save names a change of the host code page.
 - Source colouring (SEU, PDM): on a C/END-EXEC line and on directive lines (/COPY, /FREE ...) the columns past 80, where SEU shows the date, kept the colour of the screen while every other line had them in the comment colour. They are coloured alike now.
 - A session tab's tooltip names the host code page the session was connected with.
 - Groups: a tab that stands in a pane stays in its bar. The tabs of the panes are together at the far left with a bracket round them, and the one whose pane has the keyboard is lit. Each pane has a slim head (its name, back among the tabs, close) in place of a tab of its own; the head drags as the tab does, to another place or out into a window. A session with little room has its status row as one slim line.
