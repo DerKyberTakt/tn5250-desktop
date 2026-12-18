@@ -24,3 +24,11 @@ const api: FrameApi = {
 };
 
 (window as unknown as { acquireVsCodeApi: () => FrameApi }).acquireVsCodeApi = () => api;
+
+// The system the shell runs on, for the frame's style sheets (theme.css: [data-os="linux"]).
+try {
+  const os = window.parent.document.documentElement.dataset['os'];
+  if (os) document.documentElement.dataset['os'] = os;
+} catch {
+  // A parent of another origin (never in the app): the frame goes without.
+}
