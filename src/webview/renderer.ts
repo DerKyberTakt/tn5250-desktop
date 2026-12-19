@@ -10,6 +10,9 @@ import { placeWatermark, tileWatermark } from './watermark';
 import { scrollBarGeometry, scrollBarHit, type Rect, type ScrollBarGeometry, type ScrollHit } from './gui';
 import { WIDE_CONT, backgroundCells, isContinuation, wideGlyphAt } from '../shared/wide';
 import { nextPaging, pagingBar, type PageView, type PagingState } from './subfilePaging';
+import { PAINT_NOW_EVENT } from '../shared/paintNow';
+
+export { PAINT_NOW_EVENT };
 
 /** The lists whose page is remembered while another screen is shown. */
 const PAGING_KEPT = 8;
@@ -321,7 +324,13 @@ export class Renderer {
       if (this.blinkShows() && this.pageShown()) this.draw();
     }, 500);
     document.addEventListener('visibilitychange', this.onShown);
+    canvas.addEventListener(PAINT_NOW_EVENT, this.onPaintNow);
   }
+
+  /** The canvas is about to be read (PAINT_NOW_EVENT): a queued paint runs now. */
+  private readonly onPaintNow = (): void => {
+    if (this.paintQueued) this.paintNow();
+  };
 
   /**
    * The page is shown again: paint once. The blink timer used to repaint twice a second whatever
@@ -339,6 +348,7 @@ export class Renderer {
   dispose(): void {
     window.clearInterval(this.blinkTimer);
     document.removeEventListener('visibilitychange', this.onShown);
+    this.canvas.removeEventListener(PAINT_NOW_EVENT, this.onPaintNow);
     if (this.paintQueued) {
       this.paintQueued = false;
       window.cancelAnimationFrame(this.paintFrame);

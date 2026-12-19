@@ -3,6 +3,7 @@
  * under it, as in the tab bar) over a small picture of the tab's content. Shared by the shell page (the
  * card that follows the pointer inside the window) and the ghost window (outside it).
  */
+import { PAINT_NOW_EVENT } from '../shared/paintNow';
 
 /** What the card shows; the shell fills it in from the tab (DragHost.card), the ghost page gets it as JSON. */
 export interface TabCard {
@@ -130,6 +131,8 @@ export function screenPicture(frame: HTMLIFrameElement, maxWidth: number, maxHei
       if (c.width > 0 && c.height > 0 && (!best || c.width * c.height > best.width * best.height)) best = c;
     }
     if (!best) return undefined;
+    // The renderer paints once a frame: it puts down what is still queued before the pixels are read.
+    best.dispatchEvent(new Event(PAINT_NOW_EVENT));
     const size = fitSize(best.width, best.height, maxWidth, maxHeight);
     if (!size) return undefined;
     const out = document.createElement('canvas');
