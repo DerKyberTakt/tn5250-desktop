@@ -42,7 +42,7 @@ func main() {
 		OnShutdown: app.shutdown,
 		// The hidden broker window runs the sessions: it must not quit the app on its own, and
 		// its timers must not be throttled as a background page.
-		Mac:   application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
+		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
 		// ApplicationID: the id Wails derived from the name before the app was called iOn, kept so the
 		// desktop entry, the single instance and the stored web data stay the same.
 		Linux: application.LinuxOptions{ProgramName: "tn5250-terminal", ApplicationID: "org.wails.tn5250_terminal", DisableQuitOnLastWindowClosed: true},
