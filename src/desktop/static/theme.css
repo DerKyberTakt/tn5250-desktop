@@ -174,17 +174,19 @@ body.enhanced #oia .pill:hover {
 }
 
 /*
- * Linux (WebKitGTK): an animation that never ends keeps the web view composing the whole window
- * at the monitor's rate and GTK taking every one of those frames, for a window nobody touches.
- * Measured at rest on the empty page (160 Hz, RTX 2080): 23 % of a core in the web process,
- * 12 % in the app and 16 % of the GPU; 1 %, 0.4 % and 2 % with these standing still. So the
- * lights that only breathe at rest, the steam of the cup and the sparks of the rocker (2.4 s of
- * every 3.4) rest there; under the pointer, and on the button the keyboard is on, they move as on the other systems. data-os is set by
- * the shell (shell.ts) and handed to its frames (frameShim.ts).
+ * An animation that never ends keeps the web view composing the whole window at the monitor's
+ * rate, for a window nobody touches. Measured at rest on the empty page:
+ *   Linux (WebKitGTK, 160 Hz, RTX 2080): 23 % of a core in the web process, 12 % in the app and
+ *   16 % of the GPU; 1 %, 0.4 % and 2 % with these standing still.
+ *   Windows (WebView2, Intel Arc): about 30 % of a core between the page and its graphics
+ *   process; about 6 % with these standing still.
+ * So the lights that only breathe at rest, the glow of the key caps, the steam of the cup and the
+ * sparks of the rocker (2.4 s of every 3.4) rest on every system; under the pointer, and on the
+ * button the keyboard is on, they move.
  */
-:root[data-os="linux"] button:not(:hover):not(:focus-visible)::after,
-:root[data-os="linux"] button.keycap:not(:hover):not(:focus-visible)::before,
-:root[data-os="linux"] .title-donate:not(:hover) .steam,
-:root[data-os="linux"] .rocker:not(:hover) .rocker-sparks i {
+:root button:not(:hover):not(:focus-visible)::after,
+:root button.keycap:not(:hover):not(:focus-visible)::before,
+:root .title-donate:not(:hover) .steam,
+:root .rocker:not(:hover) .rocker-sparks i {
   animation: none !important;
 }
