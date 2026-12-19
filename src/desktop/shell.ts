@@ -3012,4 +3012,7 @@ function versionOf(tag: string): string {
   return tag.replace(/^v/, '');
 }
 
+// The system the page runs on, for the style sheets (theme.css: [data-os="linux"]); the frames
+// take it from here (frameShim.ts).
+document.documentElement.dataset['os'] = chromeFromUrl(location.search).os;
 void new Shell().start();

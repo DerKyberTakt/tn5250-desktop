@@ -172,3 +172,19 @@ body.enhanced #oia .pill:hover {
     transform: none;
   }
 }
+
+/*
+ * Linux (WebKitGTK): an animation that never ends keeps the web view composing the whole window
+ * at the monitor's rate and GTK taking every one of those frames, for a window nobody touches.
+ * Measured at rest on the empty page (160 Hz, RTX 2080): 23 % of a core in the web process,
+ * 12 % in the app and 16 % of the GPU; 1 %, 0.4 % and 2 % with these standing still. So the
+ * lights that only breathe at rest, the steam of the cup and the sparks of the rocker (2.4 s of
+ * every 3.4) rest there; under the pointer, and on the button the keyboard is on, they move as on the other systems. data-os is set by
+ * the shell (shell.ts) and handed to its frames (frameShim.ts).
+ */
+:root[data-os="linux"] button:not(:hover):not(:focus-visible)::after,
+:root[data-os="linux"] button.keycap:not(:hover):not(:focus-visible)::before,
+:root[data-os="linux"] .title-donate:not(:hover) .steam,
+:root[data-os="linux"] .rocker:not(:hover) .rocker-sparks i {
+  animation: none !important;
+}
