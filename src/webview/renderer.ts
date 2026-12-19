@@ -11,6 +11,7 @@ import { scrollBarGeometry, scrollBarHit, type Rect, type ScrollBarGeometry, typ
 import { WIDE_CONT, backgroundCells, isContinuation, wideGlyphAt } from '../shared/wide';
 import { nextPaging, pagingBar, type PageView, type PagingState } from './subfilePaging';
 import { PAINT_NOW_EVENT } from '../shared/paintNow';
+import { pageGlowForEachGlyph } from './glowMethod';
 
 export { PAINT_NOW_EVENT };
 
@@ -771,6 +772,8 @@ export class Renderer {
     let current = decodeAttribute(ATTR_NORMAL);
     const total = rows * cols;
     const glow = enhanced && this.theme.enhanced.textGlow && this.theme.enhanced.glowStrength > 0;
+    // A page drawn in software glows glyph by glyph (glowMethod.ts); otherwise the one layer.
+    const glowEach = glow && pageGlowForEachGlyph();
     const glowGlyphs = this.glowGlyphs;
     glowGlyphs.length = 0;
     for (let i = 0; i < total; i++) {
@@ -831,7 +834,14 @@ export class Renderer {
         const span = glyph ? this.cellW * 2 : undefined;
         const onBox = selectedMask?.[i] === 1;
         const textFill = current.reverse ? reverseText : onBox ? selectionFg : fg;
-        if (glow && !onBox) {
+        if (glow && !onBox && glowEach) {
+          ctx.fillStyle = textFill;
+          ctx.shadowColor = this.theme.enhanced.glowColor || fg;
+          ctx.shadowBlur = this.theme.enhanced.glowStrength;
+          ctx.fillText(shown, x, y + this.cellH / 2, span);
+          ctx.shadowBlur = 0;
+          ctx.fillText(shown, x, y + this.cellH / 2, span);
+        } else if (glow && !onBox) {
           // Drawn after the loop, all glyphs of a glow colour under one shadow (drawGlow).
           glowGlyphs.push({ text: shown, x, y: y + this.cellH / 2, span, fill: textFill, shadow: this.theme.enhanced.glowColor || fg });
         } else {
