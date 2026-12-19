@@ -108,6 +108,8 @@ type SystemInfo struct {
 	ComputerName string `json:"computerName"`
 	UserName     string `json:"userName"`
 	Platform     string `json:"platform"`
+	// Profile is the name given in TN5250_PROFILE ("" = the usual copy); the window title shows it.
+	Profile string `json:"profile,omitempty"`
 }
 
 func (a *App) SystemInfo() SystemInfo {
@@ -120,7 +122,7 @@ func (a *App) SystemInfo() SystemInfo {
 			name = name[i+1:]
 		}
 	}
-	return SystemInfo{ComputerName: host, UserName: name, Platform: runtime.GOOS}
+	return SystemInfo{ComputerName: host, UserName: name, Platform: runtime.GOOS, Profile: profile}
 }
 
 // --- settings (one JSON file in the user config directory) ---
@@ -130,7 +132,7 @@ func configDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(base, appDirName)
+	dir := filepath.Join(base, profiled(appDirName))
 	return dir, os.MkdirAll(dir, 0o700)
 }
 
@@ -314,7 +316,7 @@ func writeFileAtomic(path string, data []byte) error {
 // --- secrets (Windows Credential Manager / Linux Secret Service) ---
 
 func (a *App) SecretGet(key string) (string, error) {
-	v, err := keyring.Get(keyringService, key)
+	v, err := keyring.Get(profiled(keyringService), key)
 	if errors.Is(err, keyring.ErrNotFound) {
 		return "", nil
 	}
@@ -325,11 +327,11 @@ func (a *App) SecretSet(key, value string) error {
 	if value == "" {
 		return a.SecretDelete(key)
 	}
-	return keyring.Set(keyringService, key, value)
+	return keyring.Set(profiled(keyringService), key, value)
 }
 
 func (a *App) SecretDelete(key string) error {
-	err := keyring.Delete(keyringService, key)
+	err := keyring.Delete(profiled(keyringService), key)
 	if errors.Is(err, keyring.ErrNotFound) {
 		return nil
 	}

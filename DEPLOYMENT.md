@@ -26,6 +26,12 @@ copies offer updates from GitHub at startup unless the managed file turns that o
 `TN5250_MANAGED_SETTINGS=<path>` points the managed file somewhere else, for example a
 read-only network share, for every user whose environment has the variable.
 
+`TN5250_PROFILE=<name>` starts a second, separate copy for a test: its own settings folder
+(`tn5250-terminal-<name>` beside the usual one), its own saved passwords and web data, and its
+own place as "the running app", so it neither hands over to the copy in daily use nor touches
+its settings. The window title shows the name. The managed file applies to it as to any copy.
+A name is 1 to 32 letters, digits, `-` or `_`.
+
 Help > Settings File Location in the app shows all three paths and whether the managed
 file is present and readable.
 

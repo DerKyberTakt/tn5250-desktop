@@ -115,6 +115,8 @@ export interface SystemInfo {
   computerName: string;
   userName: string;
   platform: string;
+  /** The name given in TN5250_PROFILE: a separate copy of the app for tests (profile.go). Absent in the usual copy. */
+  profile?: string;
 }
 
 /** A window's place on the virtual screen (windows.go). */

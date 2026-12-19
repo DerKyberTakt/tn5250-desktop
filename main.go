@@ -20,6 +20,11 @@ const mainWindow = "main"
 
 func main() {
 	afterUpdate(os.Args[1:])
+	name, err := parseProfile(os.Getenv(profileEnv))
+	if err != nil {
+		failStartup(err)
+	}
+	profile = name
 	if err := checkSessionBus(); err != nil {
 		failStartup(err)
 	}
@@ -36,7 +41,7 @@ func main() {
 		Services:    []application.Service{application.NewService(app)},
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID:               "io.github.derkybertakt.tn5250-desktop",
+			UniqueID:               profiled("io.github.derkybertakt.tn5250-desktop"),
 			OnSecondInstanceLaunch: app.secondInstance,
 		},
 		OnShutdown: app.shutdown,
@@ -49,11 +54,12 @@ func main() {
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: true,
 			AdditionalBrowserArgs:         []string{"--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"},
+			WebviewUserDataPath:           webviewDataPath(),
 		},
 	})
 	app.attach(wails)
 	app.newBrokerWindow()
-	app.newWindow(mainWindow, "iOn", 1180, 800)
+	app.newWindow(mainWindow, windowTitle(), 1180, 800)
 	if err := wails.Run(); err != nil {
 		failStartup(err)
 	}

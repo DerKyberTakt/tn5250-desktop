@@ -1522,7 +1522,9 @@ class Shell implements TabHost, IfsHost, IfsViewHost, SqlHost {
     this.backbar.hidden = !this.backEntry;
     if (this.backEntry) this.backLabel.textContent = `Back to ${this.backEntry.tab.title}`;
     const t = this.activeTerminal();
-    const title = this.active ? `${this.active.tab.title} - ${APP_NAME}` : APP_NAME;
+    // A copy started with a profile says so, so it is not taken for the one in daily use.
+    const app = this.system.profile ? `${APP_NAME} [${this.system.profile}]` : APP_NAME;
+    const title = this.active ? `${this.active.tab.title} - ${app}` : app;
     document.title = title;
     this.titleBar?.setTitle(title);
     try {
