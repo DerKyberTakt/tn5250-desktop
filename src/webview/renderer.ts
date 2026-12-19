@@ -76,6 +76,30 @@ function windowBorderCells(s: ScreenSnapshot, windows: SnapshotWindow[]): Uint8A
 /** Enhanced mode draws no box around input fields longer than this (characters). */
 const BOX_MAX_FIELD_LENGTH = 60;
 
+/** Rows of the screen, first and last (inclusive). */
+interface RowBand {
+  row1: number;
+  row2: number;
+}
+
+/** A paint of some rows: the rows of the canvas it may change (clip) and the rows whose text it draws (text). */
+interface PaintPart {
+  clip1: number;
+  clip2: number;
+  text1: number;
+  text2: number;
+}
+
+interface SelectionRect {
+  row1: number;
+  col1: number;
+  row2: number;
+  col2: number;
+}
+
+/** How far outside its rows the Enhanced selection box draws (its outline and the outline's shadow), in px. */
+const SELECTION_REACH_PX = 14;
+
 /** SEU syntax colours, taken from the 5250 palette so they follow the colour settings. */
 const SYNTAX_COLORS: Record<number, Color> = {
   [Tok.Comment]: 'blue',
@@ -300,6 +324,9 @@ export class Renderer {
   private paintQueued = false;
   private paintFrame = 0;
   private paintTimer = 0;
+  /** What the queued paint covers: the whole screen, or the rows that changed (drawRows). */
+  private paintAll = false;
+  private paintRows: RowBand | undefined;
   private readonly blinkTimer: number;
   /** The screen holds text the host made blink (only then does the blink timer repaint for it). */
   private hasBlinkText = false;
@@ -322,7 +349,11 @@ export class Renderer {
       this.blinkOn = !this.blinkOn;
       // Nothing to repaint when nothing on the screen blinks, or when the page is not shown (a
       // tab in the background, a minimised window): the next paint takes the phase as it is then.
-      if (this.blinkShows() && this.pageShown()) this.draw();
+      if (!this.blinkShows() || !this.pageShown()) return;
+      const cursor = this.screen?.cursor;
+      // Only the cursor blinks: its row is all that changes.
+      if (cursor && !this.blinkTextShows()) this.drawRows(cursor.row, cursor.row);
+      else this.draw();
     }, 500);
     document.addEventListener('visibilitychange', this.onShown);
     canvas.addEventListener(PAINT_NOW_EVENT, this.onPaintNow);
@@ -330,7 +361,7 @@ export class Renderer {
 
   /** The canvas is about to be read (PAINT_NOW_EVENT): a queued paint runs now. */
   private readonly onPaintNow = (): void => {
-    if (this.paintQueued) this.paintNow();
+    if (this.paintQueued) this.paintQueuedNow();
   };
 
   /**
@@ -362,6 +393,11 @@ export class Renderer {
     const s = this.screen;
     if (!s) return false;
     if (this.options.cursorBlink && !s.cursorHidden) return true;
+    return this.blinkTextShows();
+  }
+
+  /** The screen holds text that goes on and off with the blink phase. */
+  private blinkTextShows(): boolean {
     return this.hasBlinkText && this.options.blinkText === 'blink';
   }
 
@@ -718,23 +754,66 @@ export class Renderer {
    * set one after the other, paint the screen once.
    */
   draw(): void {
-    if (this.paintQueued) return;
-    this.paintQueued = true;
-    this.paintFrame = window.requestAnimationFrame(() => this.paintNow());
-    this.paintTimer = window.setTimeout(() => this.paintNow(), PAINT_FALLBACK_MS);
+    this.paintAll = true;
+    this.queuePaint();
   }
 
-  /** Paints in this turn, and with it whatever was queued: after the canvas was resized (which clears it), or before its pixels are read. */
+  /**
+   * Asks for a repaint of rows row1..row2 (inclusive), where nothing else on the screen changed:
+   * a selection that grows or shrinks, a cursor that blinks. A full screen of text costs a paint
+   * most of its time, and a selection being dragged asks for one at every cell it reaches.
+   */
+  private drawRows(row1: number, row2: number): void {
+    if (!this.paintAll) {
+      const b = this.paintRows;
+      this.paintRows = b ? { row1: Math.min(b.row1, row1), row2: Math.max(b.row2, row2) } : { row1, row2 };
+    }
+    this.queuePaint();
+  }
+
+  private queuePaint(): void {
+    if (this.paintQueued) return;
+    this.paintQueued = true;
+    this.paintFrame = window.requestAnimationFrame(() => this.paintQueuedNow());
+    this.paintTimer = window.setTimeout(() => this.paintQueuedNow(), PAINT_FALLBACK_MS);
+  }
+
+  /** Paints the whole screen in this turn, and with it whatever was queued: after the canvas was resized (which clears it). */
   paintNow(): void {
+    this.paintAll = true;
+    this.paintQueuedNow();
+  }
+
+  /** Paints what was asked for (the whole screen, or the rows that changed) in this turn: at the frame, or before the pixels are read. */
+  private paintQueuedNow(): void {
     if (this.paintQueued) {
       this.paintQueued = false;
       window.cancelAnimationFrame(this.paintFrame);
       window.clearTimeout(this.paintTimer);
     }
-    this.paint();
+    const band = this.paintAll ? undefined : this.paintRows;
+    this.paintAll = false;
+    this.paintRows = undefined;
+    this.paint(band);
   }
 
-  private paint(): void {
+  /**
+   * The rows a paint of `band` covers. What is drawn in a row reaches into its neighbours (a
+   * glow, the shadow of the selection box), so the canvas is clipped to the band and the rows
+   * that reach takes it into (clip), and the text of the rows reaching into those is drawn too
+   * (text). undefined: that is the whole screen.
+   */
+  private paintPart(band: RowBand | undefined, rows: number, enhanced: boolean): PaintPart | undefined {
+    if (!band) return undefined;
+    const glow = enhanced && this.theme.enhanced.textGlow ? this.theme.enhanced.glowStrength : 0;
+    const reach = Math.max(1, Math.ceil(Math.max(SELECTION_REACH_PX, 2 * glow) / this.cellH));
+    const clip1 = Math.max(0, band.row1 - reach);
+    const clip2 = Math.min(rows - 1, band.row2 + reach);
+    if (clip1 <= 0 && clip2 >= rows - 1) return undefined;
+    return { clip1, clip2, text1: Math.max(0, clip1 - reach), text2: Math.min(rows - 1, clip2 + reach) };
+  }
+
+  private paint(band?: RowBand): void {
     const s = this.screen;
     if (!s) return;
     const ctx = this.ctx;
@@ -742,6 +821,22 @@ export class Renderer {
     const enhanced = this.options.uiMode === 'enhanced';
     const w = cols * this.cellW;
     const h = rows * this.cellH;
+    const part = this.paintPart(band, rows, enhanced);
+    if (part) {
+      // Everything below is drawn as for the whole screen; only these rows of the canvas take it.
+      // The first and the last row take the margin beside them along.
+      // The clip lies on whole canvas pixels: an edge through a pixel would blend the new paint
+      // into the old one there.
+      const t = ctx.getTransform();
+      const top = part.clip1 === 0 ? 0 : Math.floor(t.f + this.y(part.clip1) * t.d);
+      const bottom = part.clip2 === rows - 1 ? this.canvas.height : Math.ceil(t.f + this.y(part.clip2 + 1) * t.d);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.beginPath();
+      ctx.rect(0, top, this.canvas.width, bottom - top);
+      ctx.clip();
+      ctx.setTransform(t);
+    }
 
     ctx.save();
     ctx.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
@@ -769,14 +864,16 @@ export class Renderer {
     const selectedMask = enhanced ? this.drawSelectionBox() : undefined;
     const selectionFg = this.selectionTextColor();
 
-    let current = decodeAttribute(ATTR_NORMAL);
-    const total = rows * cols;
+    // The text: every cell, or the cells of the rows a paint of some rows reaches.
+    const first = part ? part.text1 * cols : 0;
+    const total = part ? (part.text2 + 1) * cols : rows * cols;
+    let current = first > 0 ? this.attributeAt(first - 1) : decodeAttribute(ATTR_NORMAL);
     const glow = enhanced && this.theme.enhanced.textGlow && this.theme.enhanced.glowStrength > 0;
     // A page drawn in software glows glyph by glyph (glowMethod.ts); otherwise the one layer.
     const glowEach = glow && pageGlowForEachGlyph();
     const glowGlyphs = this.glowGlyphs;
     glowGlyphs.length = 0;
-    for (let i = 0; i < total; i++) {
+    for (let i = first; i < total; i++) {
       const attrByte = s.attrs[i] ?? 0;
       if (isAttribute(attrByte)) {
         current = decodeAttribute(attrByte);
@@ -896,6 +993,7 @@ export class Renderer {
 
     // The rule line goes on top so it is always visible.
     this.drawRuleLine(w, h);
+    if (part) ctx.restore();
   }
 
   /**
@@ -1480,31 +1578,39 @@ export class Renderer {
 
   // ---- selection -----------------------------------------------------------
 
-  private selection: { row1: number; col1: number; row2: number; col2: number } | undefined;
+  private selection: SelectionRect | undefined;
   private anchor: { row: number; col: number } | undefined;
+
+  /** The selection is now `next`: the rows it had and the rows it has are painted (none when it is as it was). */
+  private setSelection(next: SelectionRect | undefined): void {
+    const was = this.selection;
+    this.selection = next;
+    if (!was && !next) return;
+    if (was && next && was.row1 === next.row1 && was.row2 === next.row2 && was.col1 === next.col1 && was.col2 === next.col2) return;
+    this.drawRows(Math.min(was?.row1 ?? Infinity, next?.row1 ?? Infinity), Math.max(was?.row2 ?? -1, next?.row2 ?? -1));
+  }
 
   startSelection(row: number, col: number): void {
     this.anchor = { row, col };
-    this.selection = undefined;
-    this.draw();
+    this.setSelection(undefined);
   }
 
   extendSelection(row: number, col: number): void {
     if (!this.anchor) return;
-    this.selection = this.wholeWide({
-      row1: Math.min(this.anchor.row, row),
-      col1: Math.min(this.anchor.col, col),
-      row2: Math.max(this.anchor.row, row),
-      col2: Math.max(this.anchor.col, col),
-    });
-    this.draw();
+    this.setSelection(
+      this.wholeWide({
+        row1: Math.min(this.anchor.row, row),
+        col1: Math.min(this.anchor.col, col),
+        row2: Math.max(this.anchor.row, row),
+        col2: Math.max(this.anchor.col, col),
+      }),
+    );
   }
 
   /** Selects cells col1..col2 (inclusive) on a row, e.g. a double-clicked word. */
   selectRange(row: number, col1: number, col2: number): void {
     this.anchor = undefined;
-    this.selection = this.wholeWide({ row1: row, col1, row2: row, col2 });
-    this.draw();
+    this.setSelection(this.wholeWide({ row1: row, col1, row2: row, col2 }));
   }
 
   /** A selection never cuts a double-byte character in two (beta). */
@@ -1527,10 +1633,7 @@ export class Renderer {
 
   clearSelection(): void {
     this.anchor = undefined;
-    if (this.selection) {
-      this.selection = undefined;
-      this.draw();
-    }
+    this.setSelection(undefined);
   }
 
   get hasSelection(): boolean {
