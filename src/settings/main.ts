@@ -1927,6 +1927,9 @@ function renderMain(main: HTMLElement): void {
   const bar = el('div', 'buttons');
   bar.id = 'buttons';
   main.append(bar);
+  // The page was built again, and with it the preview's canvas: the renderer of the old one goes
+  // (its blink timer would keep it painting a canvas that is no longer in the page).
+  previewRenderer?.dispose();
   previewRenderer = undefined;
   renderButtons();
 }

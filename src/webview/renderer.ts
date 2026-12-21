@@ -199,6 +199,11 @@ export interface RendererOptions {
 }
 
 const NULL = '\u0000';
+/**
+ * A queued paint that got no animation frame runs after this long, in ms. The page of a tab
+ * that is not shown gets no frames, and its canvas is still read for the tab's picture.
+ */
+const PAINT_FALLBACK_MS = 100;
 const FALLBACK_FONT = 'Consolas, "Courier New", monospace';
 
 /** Draws a ScreenSnapshot on a canvas as a fixed character grid. */
@@ -287,6 +292,21 @@ export class Renderer {
   /** Find on screen: the matches drawn over the text, and the translucent fill they get. */
   private findMatches: readonly FindMatch[] = [];
   private findFill = '';
+  /** A paint is queued for the next animation frame (draw); the two handles that can run it. */
+  private paintQueued = false;
+  private paintFrame = 0;
+  private paintTimer = 0;
+  private readonly blinkTimer: number;
+  /** The screen holds text the host made blink (only then does the blink timer repaint for it). */
+  private hasBlinkText = false;
+  /**
+   * Enhanced text glow: the glowing glyphs of one paint, drawn together on a layer the size of
+   * the canvas and put on the screen with one shadow for each glow colour. A shadow for every
+   * glyph costs WebKitGTK seconds on a full screen (measured: 2 s a paint at 132 columns).
+   */
+  private glowLayer: HTMLCanvasElement | undefined;
+  private glowCtx: CanvasRenderingContext2D | undefined;
+  private readonly glowGlyphs: Array<{ text: string; x: number; y: number; span: number | undefined; fill: string; shadow: string }> = [];
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d');
@@ -294,10 +314,49 @@ export class Renderer {
       throw new Error('2D canvas context unavailable');
     }
     this.ctx = ctx;
-    window.setInterval(() => {
+    this.blinkTimer = window.setInterval(() => {
       this.blinkOn = !this.blinkOn;
-      this.draw();
+      // Nothing to repaint when nothing on the screen blinks, or when the page is not shown (a
+      // tab in the background, a minimised window): the next paint takes the phase as it is then.
+      if (this.blinkShows() && this.pageShown()) this.draw();
     }, 500);
+    document.addEventListener('visibilitychange', this.onShown);
+  }
+
+  /**
+   * The page is shown again: paint once. The blink timer used to repaint twice a second whatever
+   * was on the screen, which also brought back a canvas the engine had emptied meanwhile.
+   */
+  private readonly onShown = (): void => {
+    if (document.visibilityState !== 'hidden') this.draw();
+  };
+
+  /**
+   * Stops the renderer for good: its blink timer and a queued paint. For a canvas that is taken
+   * out of the page (the settings preview is built again with the page); without it the timer
+   * keeps the renderer alive and painting a canvas nobody sees.
+   */
+  dispose(): void {
+    window.clearInterval(this.blinkTimer);
+    document.removeEventListener('visibilitychange', this.onShown);
+    if (this.paintQueued) {
+      this.paintQueued = false;
+      window.cancelAnimationFrame(this.paintFrame);
+      window.clearTimeout(this.paintTimer);
+    }
+  }
+
+  /** Something on the screen changes with the blink phase: a blinking cursor, or blinking text. */
+  private blinkShows(): boolean {
+    const s = this.screen;
+    if (!s) return false;
+    if (this.options.cursorBlink && !s.cursorHidden) return true;
+    return this.hasBlinkText && this.options.blinkText === 'blink';
+  }
+
+  /** The page has a box to draw in: a frame that is not displayed has none. */
+  private pageShown(): boolean {
+    return this.canvas.isConnected && document.visibilityState !== 'hidden' && window.innerWidth > 0 && window.innerHeight > 0;
   }
 
   get cursor(): { row: number; col: number } | undefined {
@@ -333,8 +392,14 @@ export class Renderer {
     this.selectionMask = selectionWidgetCells(screen);
     this.thumbPreview = undefined;
     this.subfilePreview = undefined;
-    if (resized) this.layout();
-    this.draw();
+    this.hasBlinkText = screen.attrs.some((a) => isAttribute(a) && decodeAttribute(a).blink);
+    if (resized) {
+      // layout() resizes the canvas, which clears it: paint in the same turn.
+      this.layout();
+      this.paintNow();
+    } else {
+      this.draw();
+    }
   }
 
   /** The synthetic bar of a subfile in pages: how many there are (as far as known) and which one is shown. */
@@ -468,7 +533,7 @@ export class Renderer {
     this.options = { ...this.options, ...options };
     this.refreshWindows();
     this.layout();
-    this.draw();
+    this.paintNow();
   }
 
   /** The windows to frame and the border cells they hide, for the current screen and options. */
@@ -502,7 +567,7 @@ export class Renderer {
     this.viewportW = viewportW;
     this.viewportH = viewportH;
     this.layout();
-    this.draw();
+    this.paintNow();
   }
 
   /** A cell's box in canvas CSS pixels (the inverse of cellAt), for an element laid over the screen. */
@@ -636,7 +701,29 @@ export class Renderer {
 
   // ---- drawing -------------------------------------------------------------
 
+  /**
+   * Asks for a repaint. Requests made before the next animation frame make one paint: a mouse
+   * that reports several moves a frame (a selection being dragged), or a theme and its options
+   * set one after the other, paint the screen once.
+   */
   draw(): void {
+    if (this.paintQueued) return;
+    this.paintQueued = true;
+    this.paintFrame = window.requestAnimationFrame(() => this.paintNow());
+    this.paintTimer = window.setTimeout(() => this.paintNow(), PAINT_FALLBACK_MS);
+  }
+
+  /** Paints in this turn, and with it whatever was queued: after the canvas was resized (which clears it), or before its pixels are read. */
+  paintNow(): void {
+    if (this.paintQueued) {
+      this.paintQueued = false;
+      window.cancelAnimationFrame(this.paintFrame);
+      window.clearTimeout(this.paintTimer);
+    }
+    this.paint();
+  }
+
+  private paint(): void {
     const s = this.screen;
     if (!s) return;
     const ctx = this.ctx;
@@ -674,6 +761,8 @@ export class Renderer {
     let current = decodeAttribute(ATTR_NORMAL);
     const total = rows * cols;
     const glow = enhanced && this.theme.enhanced.textGlow && this.theme.enhanced.glowStrength > 0;
+    const glowGlyphs = this.glowGlyphs;
+    glowGlyphs.length = 0;
     for (let i = 0; i < total; i++) {
       const attrByte = s.attrs[i] ?? 0;
       if (isAttribute(attrByte)) {
@@ -731,16 +820,17 @@ export class Renderer {
         const shown = glyph ?? ch;
         const span = glyph ? this.cellW * 2 : undefined;
         const onBox = selectedMask?.[i] === 1;
-        ctx.fillStyle = current.reverse ? reverseText : onBox ? selectionFg : fg;
+        const textFill = current.reverse ? reverseText : onBox ? selectionFg : fg;
         if (glow && !onBox) {
-          ctx.shadowColor = this.theme.enhanced.glowColor || fg;
-          ctx.shadowBlur = this.theme.enhanced.glowStrength;
+          // Drawn after the loop, all glyphs of a glow colour under one shadow (drawGlow).
+          glowGlyphs.push({ text: shown, x, y: y + this.cellH / 2, span, fill: textFill, shadow: this.theme.enhanced.glowColor || fg });
+        } else {
+          ctx.fillStyle = textFill;
           ctx.fillText(shown, x, y + this.cellH / 2, span);
-          ctx.shadowBlur = 0;
         }
-        ctx.fillText(shown, x, y + this.cellH / 2, span);
       }
     }
+    if (glowGlyphs.length > 0) this.drawGlow();
 
     if (this.options.underlineUrls) this.drawUrlUnderlines();
     this.drawGridLines();
@@ -786,6 +876,66 @@ export class Renderer {
 
     // The rule line goes on top so it is always visible.
     this.drawRuleLine(w, h);
+  }
+
+  /**
+   * The glowing text of this paint. The glyphs of one glow colour are drawn on the layer, and the
+   * layer goes on the screen twice: once casting the shadow (the glow), once more plain, as each
+   * glyph was drawn before. One shadow for the whole layer instead of one for every glyph.
+   */
+  private drawGlow(): void {
+    const ctx = this.ctx;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    if (w === 0 || h === 0) return;
+    if (!this.glowLayer || !this.glowCtx) {
+      this.glowLayer = document.createElement('canvas');
+      this.glowCtx = this.glowLayer.getContext('2d') ?? undefined;
+    }
+    const layer = this.glowLayer;
+    const lctx = this.glowCtx;
+    if (!lctx) {
+      // No second canvas to be had: the text without its glow.
+      for (const g of this.glowGlyphs) {
+        ctx.fillStyle = g.fill;
+        ctx.fillText(g.text, g.x, g.y, g.span);
+      }
+      return;
+    }
+    if (layer.width !== w || layer.height !== h) {
+      layer.width = w;
+      layer.height = h;
+    }
+    const transform = ctx.getTransform();
+    const strength = this.theme.enhanced.glowStrength;
+    const shadows: string[] = [];
+    for (const g of this.glowGlyphs) if (!shadows.includes(g.shadow)) shadows.push(g.shadow);
+    for (const shadow of shadows) {
+      lctx.setTransform(1, 0, 0, 1, 0, 0);
+      lctx.clearRect(0, 0, w, h);
+      lctx.setTransform(transform);
+      lctx.font = ctx.font;
+      lctx.textBaseline = ctx.textBaseline;
+      lctx.textAlign = ctx.textAlign;
+      let fill = '';
+      for (const g of this.glowGlyphs) {
+        if (g.shadow !== shadow) continue;
+        if (g.fill !== fill) {
+          fill = g.fill;
+          lctx.fillStyle = fill;
+        }
+        lctx.fillText(g.text, g.x, g.y, g.span);
+      }
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.shadowColor = shadow;
+      ctx.shadowBlur = strength;
+      ctx.drawImage(layer, 0, 0);
+      ctx.shadowBlur = 0;
+      ctx.shadowColor = 'transparent';
+      ctx.drawImage(layer, 0, 0);
+      ctx.restore();
+    }
   }
 
   /**
